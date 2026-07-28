@@ -4,5 +4,8 @@ namespace PullRequestCopilotReview.Interfaces;
 
 public interface IPromptBuilder
 {
-    string Build(PullRequestContext context, IReadOnlyList<PullRequestFile> files);
+    string Build(
+        PullRequestContext context,
+        IReadOnlyList<PullRequestFile> files,
+        JiraIssueContext? jiraIssue = null);
 }

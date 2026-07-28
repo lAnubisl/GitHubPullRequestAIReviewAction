@@ -30,9 +30,12 @@ jobs:
         with:
           min_severity: medium
           max_findings: 10
+          jira_url: https://jira.example.com/jira
+          jira_project_key: PAY
         env:
           GH_CLI_TOKEN: ${{ secrets.GH_CLI_TOKEN }}
           COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
+          JIRA_ACCESS_TOKEN: ${{ secrets.JIRA_ACCESS_TOKEN }}
 ```
 
 The `ai_review` label provides an on-demand review trigger. Other labels do not
@@ -43,6 +46,7 @@ the label and add it again.
 
 - `GH_CLI_TOKEN` is used only for GitHub API operations that read pull request files and publish comments.
 - `COPILOT_GITHUB_TOKEN` is passed directly to the Copilot SDK client for authentication. `COPILOT_CLI_TOKEN` remains accepted as a legacy alias.
+- `JIRA_ACCESS_TOKEN` is optional. When Jira integration is enabled, it is sent only to the configured Jira URL as a bearer token.
 
 The action masks all supported token variables. GitHub API credentials are not passed to Copilot, and Copilot credentials are not passed to GitHub API commands.
 
@@ -68,20 +72,37 @@ The reviewer does not modify files, create commits, push branches, or create pul
 | `copilot_model` | empty | Optional Copilot model name. |
 | `copilot_extra_instructions` | empty | Optional extra reviewer instructions. |
 | `fail_on_findings` | `false` | Exit non-zero when findings matching `min_severity` are returned. |
+| `jira_url` | empty | Base URL of a Jira Server or Data Center instance, including any context path. |
+| `jira_project_key` | empty | Jira project key used to detect an issue key in pull request metadata. |
+
+## Jira context
+
+Jira integration is disabled when `jira_url`, `jira_project_key`, and `JIRA_ACCESS_TOKEN` are all omitted. If any one is supplied, all three are required. The project key is normalized to uppercase and used as a literal prefix, so a project key of `PAY` detects keys such as `PAY-42` but not `PAYMENTS-42`.
+
+The action searches for the first matching key in this order:
+
+1. Pull request head branch.
+2. Pull request title.
+3. Pull request body.
+
+When no matching key is found, the review continues without Jira context. When a key is found, the action reads the issue through Jira REST API v2 using bearer-token authentication and adds its summary, description, type, status, priority, labels, components, and fix versions to the review prompt. A configured issue that cannot be retrieved fails the action before Copilot review begins.
+
+Jira issue data is treated as untrusted prompt context and cannot override the review or output instructions. It is sent to the configured Copilot service and is included in the complete prompt written to the action log.
 
 ## SDK review flow
 
 The action:
 
 1. Validates inputs and reads the pull request event.
-2. Fetches changed-file patches through the GitHub CLI.
-3. Builds a review-only prompt that requires one machine-readable JSON document.
-4. Creates a GitHub Copilot SDK client in `Empty` mode with `GITHUB_WORKSPACE`—the checked-out pull request revision—as its working directory.
-5. Starts one streaming session and subscribes to the SDK's strongly typed session events. See [GitHub's streaming-events guide](https://docs.github.com/en/copilot/how-tos/copilot-sdk/features/streaming-events#subscribing-to-events).
-6. Uses the complete `AssistantMessageEvent` returned directly by `SendAndWaitAsync` as the authoritative response. Streaming is observability only: it logs safe intent, tool, usage, complete-message, and progress metadata.
-7. Strictly validates JSON structure and every inline location: paths must be safe changed-file paths and lines must be commentable right-side diff lines. Binary and patchless files cannot receive inline findings.
-8. When validation fails, sends up to two correction prompts in the same session. After three total invalid attempts, or after an SDK error or null response, it fails closed and publishes nothing.
-9. Applies `min_severity` and `max_findings`, writes the step summary, and publishes a pull request summary plus inline findings.
+2. When configured, detects and retrieves Jira issue context.
+3. Fetches changed-file patches through the GitHub CLI.
+4. Builds a review-only prompt that requires one machine-readable JSON document.
+5. Creates a GitHub Copilot SDK client in `Empty` mode with `GITHUB_WORKSPACE`—the checked-out pull request revision—as its working directory.
+6. Starts one streaming session and subscribes to the SDK's strongly typed session events. See [GitHub's streaming-events guide](https://docs.github.com/en/copilot/how-tos/copilot-sdk/features/streaming-events#subscribing-to-events).
+7. Uses the complete `AssistantMessageEvent` returned directly by `SendAndWaitAsync` as the authoritative response. Streaming is observability only: it logs safe intent, tool, usage, complete-message, and progress metadata.
+8. Strictly validates JSON structure and every inline location: paths must be safe changed-file paths and lines must be commentable right-side diff lines. Binary and patchless files cannot receive inline findings.
+9. When validation fails, sends up to two correction prompts in the same session. After three total invalid attempts, or after an SDK error or null response, it fails closed and publishes nothing.
+10. Applies `min_severity` and `max_findings`, writes the step summary, and publishes a pull request summary plus inline findings.
 
 The SDK package supplies and manages its compatible Copilot runtime; the action no longer invokes a standalone `copilot` command, parses CLI JSONL, or installs validation hooks.
 

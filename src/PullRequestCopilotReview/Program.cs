@@ -22,6 +22,10 @@ ICommandRunner commandRunner = new CommandRunner(
 IDiffParser diffParser = new DiffParser();
 IGitHubContextReader contextReader = new GitHubContextReader(configuration);
 IGitHubPullRequestService pullRequestService = new GitHubPullRequestService(commandRunner, configuration, diffParser, logger);
+using var httpClientFactory = new HttpClientFactory(
+    timeout: TimeSpan.FromSeconds(15),
+    pooledConnectionLifetime: TimeSpan.FromMinutes(5));
+IJiraContextService jiraContextService = new JiraContextService(httpClientFactory, configuration, new JiraIssueKeyDetector(), logger);
 IPromptBuilder promptBuilder = new PromptBuilder(configuration);
 IReviewResponseValidator reviewResponseValidator = new ReviewResponseValidator();
 ICopilotSessionEventLogger eventLogger = new CopilotSessionEventLogger(logger);
@@ -34,6 +38,7 @@ IReviewApplication app = new PullRequestReviewApp(
     configuration,
     contextReader,
     pullRequestService,
+    jiraContextService,
     promptBuilder,
     copilotRunner,
     summaryWriter,

@@ -43,7 +43,9 @@ public sealed class GitHubContextReader : IGitHubContextReader
             GetString(baseElement, "ref"),
             GetString(baseElement, "sha"),
             GetString(headElement, "ref"),
-            GetString(headElement, "sha"));
+            GetString(headElement, "sha"),
+            GetString(pullRequest, "title"),
+            GetString(pullRequest, "body"));
     }
 
     private static int GetInt(JsonElement element, string name)
