@@ -44,7 +44,6 @@ IReviewApplication app = new PullRequestReviewApp(
     summaryWriter,
     reviewPublisher,
     new PathFilter(),
-    new GitHubSecretMasker(),
-    new ReviewFilter());
+    new GitHubSecretMasker());
 
 Environment.ExitCode = await app.RunAsync();

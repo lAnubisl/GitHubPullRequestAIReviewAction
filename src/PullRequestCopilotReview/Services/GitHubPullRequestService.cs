@@ -36,21 +36,19 @@ public sealed class GitHubPullRequestService : IGitHubPullRequestService
         var label = context.TriggeringLabel;
         try
         {
-            var result = await _commandRunner.RunAsync(
-                new CommandSpec(
-                    "gh",
-                    new[]
-                    {
-                        "api",
-                        "--method",
-                        "DELETE",
-                        $"repos/{context.Repository}/issues/{context.PullRequestNumber}/labels/{Uri.EscapeDataString(label)}"
-                    },
-                    GitHubEnvironment(),
-                    WorkingDirectory: _configuration.Workspace,
-                    StandardOutputLogging: CommandOutputLogging.CaptureOnly),
-                cancellationToken);
+            CommandSpec removeLabelCommand = new (
+                "gh",
+                [
+                    "api",
+                    "--method",
+                    "DELETE",
+                    $"repos/{context.Repository}/issues/{context.PullRequestNumber}/labels/{Uri.EscapeDataString(label)}"
+                ],
+                GitHubEnvironment(),
+                WorkingDirectory: _configuration.Workspace,
+                StandardOutputLogging: CommandOutputLogging.CaptureOnly);
 
+            CommandResult result = await _commandRunner.RunAsync(removeLabelCommand, cancellationToken);
             if (result.ExitCode == 0)
             {
                 _logger.Info($"Removed triggering label '{label}' from pull request #{context.PullRequestNumber}.");
@@ -83,13 +81,12 @@ public sealed class GitHubPullRequestService : IGitHubPullRequestService
         var result = await _commandRunner.RunAsync(
             new CommandSpec(
                 "gh",
-                new[]
-                {
+                [
                     "api",
                     $"repos/{context.Repository}/pulls/{context.PullRequestNumber}/files?per_page=100",
                     "--paginate",
                     "--slurp"
-                },
+                ],
                 GitHubEnvironment(),
                 WorkingDirectory: _configuration.Workspace,
                 StandardOutputLogging: CommandOutputLogging.CaptureOnly),

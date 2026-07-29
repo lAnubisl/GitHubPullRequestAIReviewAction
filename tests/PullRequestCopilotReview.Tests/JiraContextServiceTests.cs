@@ -87,9 +87,9 @@ public sealed class JiraContextServiceTests
         Assert.Equal("Story", result.IssueType);
         Assert.Equal("In Progress", result.Status);
         Assert.Equal("High", result.Priority);
-        Assert.Equal(new[] { "payments", "api" }, result.Labels);
-        Assert.Equal(new[] { "Checkout" }, result.Components);
-        Assert.Equal(new[] { "2026.8" }, result.FixVersions);
+        Assert.Equal(["payments", "api"], result.Labels);
+        Assert.Equal(["Checkout"], result.Components);
+        Assert.Equal(["2026.8"], result.FixVersions);
         Assert.Equal("Bearer", authorization?.Scheme);
         Assert.Equal("secret-token", authorization?.Parameter);
         Assert.StartsWith("https://jira.example.com/jira/rest/api/2/issue/PAY-42?fields=", requestedUri?.ToString());

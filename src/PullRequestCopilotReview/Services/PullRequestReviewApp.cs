@@ -16,29 +16,26 @@ public sealed class PullRequestReviewApp : IReviewApplication
     private readonly IReviewPublisher _reviewPublisher;
     private readonly IPathFilter _pathFilter;
     private readonly ISecretMasker _secretMasker;
-    private readonly IReviewFilter _reviewFilter;
 
-    public PullRequestReviewApp(ILogger logger, IConfigurationHelper configuration, IGitHubContextReader contextReader, IGitHubPullRequestService pullRequestService, IJiraContextService jiraContextService, IPromptBuilder promptBuilder, ICopilotRunner copilotRunner, IStepSummaryWriter summaryWriter, IReviewPublisher reviewPublisher, IPathFilter pathFilter, ISecretMasker secretMasker, IReviewFilter reviewFilter)
-        => (_logger, _configuration, _contextReader, _pullRequestService, _jiraContextService, _promptBuilder, _copilotRunner, _summaryWriter, _reviewPublisher, _pathFilter, _secretMasker, _reviewFilter) = (logger, configuration, contextReader, pullRequestService, jiraContextService, promptBuilder, copilotRunner, summaryWriter, reviewPublisher, pathFilter, secretMasker, reviewFilter);
+    public PullRequestReviewApp(ILogger logger, IConfigurationHelper configuration, IGitHubContextReader contextReader, IGitHubPullRequestService pullRequestService, IJiraContextService jiraContextService, IPromptBuilder promptBuilder, ICopilotRunner copilotRunner, IStepSummaryWriter summaryWriter, IReviewPublisher reviewPublisher, IPathFilter pathFilter, ISecretMasker secretMasker)
+        => (_logger, _configuration, _contextReader, _pullRequestService, _jiraContextService, _promptBuilder, _copilotRunner, _summaryWriter, _reviewPublisher, _pathFilter, _secretMasker) = (logger, configuration, contextReader, pullRequestService, jiraContextService, promptBuilder, copilotRunner, summaryWriter, reviewPublisher, pathFilter, secretMasker);
 
     public async Task<int> RunAsync(CancellationToken cancellationToken = default)
     {
         try
         {
             _secretMasker.Mask(_configuration.GitHubToken, _configuration.CopilotToken, _configuration.JiraAccessToken);
-            var context = _contextReader.Read();
-            _logger.Info($"Reviewing {context.Repository} pull request #{context.PullRequestNumber}.");
-            await _pullRequestService.TryRemoveTriggeringLabelAsync(context, cancellationToken);
-            var gitMetadataPath = Path.Combine(_configuration.Workspace, ".git");
-            var checkoutDetected = Directory.Exists(gitMetadataPath) || File.Exists(gitMetadataPath);
-            _logger.Info($"Copilot repository workspace: {_configuration.Workspace} (Git checkout metadata detected: {checkoutDetected.ToString().ToLowerInvariant()}; expected pull request HEAD: {context.HeadSha}).");
-            var jiraIssue = await _jiraContextService.GetAsync(context, cancellationToken);
-            var files = await _pullRequestService.GetChangedFilesAsync(context, cancellationToken);
-            var filteredFiles = _pathFilter.Apply(files, _configuration.ExcludePaths);
-            var review = await _copilotRunner.RunReviewAsync(_promptBuilder.Build(context, filteredFiles, jiraIssue), filteredFiles, cancellationToken);
-            review = _reviewFilter.Apply(review, _configuration.MinSeverity, _configuration.MaxFindings, filteredFiles.Select(file => file.FileName));
-            await _summaryWriter.WriteAsync(context, filteredFiles, review, cancellationToken);
-            var published = await _reviewPublisher.PublishAsync(context, filteredFiles, review, cancellationToken);
+            PullRequestContext pullRequestContext = _contextReader.Read();
+            _logger.Info($"Reviewing {pullRequestContext.Repository} pull request #{pullRequestContext.PullRequestNumber}.");
+            await _pullRequestService.TryRemoveTriggeringLabelAsync(pullRequestContext, cancellationToken);
+            _logger.Info($"Copilot repository workspace: {_configuration.Workspace} expected pull request HEAD: {pullRequestContext.HeadSha}).");
+            JiraIssueContext? jiraIssueContext = await _jiraContextService.GetAsync(pullRequestContext, cancellationToken);
+            IReadOnlyList<PullRequestFile> files = await _pullRequestService.GetChangedFilesAsync(pullRequestContext, cancellationToken);
+            IReadOnlyList<PullRequestFile> filteredFiles = _pathFilter.Apply(files, _configuration.ExcludePaths);
+            string prompt = _promptBuilder.Build(pullRequestContext, filteredFiles, jiraIssueContext);
+            ReviewResult review = await _copilotRunner.RunReviewAsync(prompt, filteredFiles, cancellationToken);
+            await _summaryWriter.WriteAsync(pullRequestContext, filteredFiles, review, cancellationToken);
+            var published = await _reviewPublisher.PublishAsync(pullRequestContext, filteredFiles, review, cancellationToken);
             if (published.FallbackFindings.Count > 0) _logger.Warning($"{published.FallbackFindings.Count} finding(s) could not be mapped safely to the PR diff and were included in the summary comment.");
             if (_configuration.FailOnFindings && review.Findings.Count > 0) throw new ControlledFailureException(ExitCodes.FindingsFailure, "Review findings met fail_on_findings criteria.");
             return ExitCodes.Success;
