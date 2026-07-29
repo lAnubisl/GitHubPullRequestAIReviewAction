@@ -152,7 +152,9 @@ public sealed class ReviewActionTests
         using var temp = new TempWorkspace();
         var eventPath = temp.WriteEvent("""
             {
+              "action": "labeled",
               "number": 42,
+              "label": {"name": "ai_review"},
               "pull_request": {
                 "title": "PAY-42 Improve payments",
                 "body": "Implements the ticket.",
@@ -171,6 +173,8 @@ public sealed class ReviewActionTests
         Assert.Equal("head-sha", context.HeadSha);
         Assert.Equal("PAY-42 Improve payments", context.Title);
         Assert.Equal("Implements the ticket.", context.Body);
+        Assert.Equal("labeled", context.EventAction);
+        Assert.Equal("ai_review", context.TriggeringLabel);
     }
 
     [Fact]
@@ -325,6 +329,84 @@ public sealed class ReviewActionTests
         Assert.Contains("- src/App.cs: 3 change(s)", logger.InfoMessages);
         Assert.Contains("- README.md: 1 change(s)", logger.InfoMessages);
         Assert.DoesNotContain(logger.InfoMessages, message => message.Contains(patch, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Removes_the_label_that_triggered_a_labeled_event()
+    {
+        var runner = new FakeCommandRunner(new CommandResult(0, string.Empty, string.Empty));
+        var logger = new FakeTextLogger();
+        var service = PullRequestService(runner, TestConfiguration(), logger);
+        var context = TestContext() with
+        {
+            EventAction = "labeled",
+            TriggeringLabel = "AI review/now"
+        };
+
+        await service.TryRemoveTriggeringLabelAsync(context);
+
+        var call = Assert.Single(runner.Calls);
+        Assert.Equal("gh", call.FileName);
+        Assert.Equal(
+            ["api", "--method", "DELETE", "repos/owner/repo/issues/7/labels/AI%20review%2Fnow"],
+            call.Arguments);
+        Assert.Equal(CommandOutputLogging.CaptureOnly, call.StandardOutputLogging);
+        Assert.Contains(logger.InfoMessages, message => message.Contains("Removed triggering label", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("synchronize", "ai_review")]
+    [InlineData("labeled", "")]
+    public async Task Does_not_remove_a_label_without_a_labeled_event(string eventAction, string triggeringLabel)
+    {
+        var runner = new FakeCommandRunner();
+        var service = PullRequestService(runner, TestConfiguration());
+        var context = TestContext() with
+        {
+            EventAction = eventAction,
+            TriggeringLabel = triggeringLabel
+        };
+
+        await service.TryRemoveTriggeringLabelAsync(context);
+
+        Assert.Empty(runner.Calls);
+    }
+
+    [Fact]
+    public async Task Continues_when_the_triggering_label_cannot_be_removed()
+    {
+        var runner = new FakeCommandRunner(new CommandResult(1, string.Empty, "gh: Forbidden (HTTP 403)"));
+        var logger = new FakeTextLogger();
+        var service = PullRequestService(runner, TestConfiguration(), logger);
+        var context = TestContext() with
+        {
+            EventAction = "labeled",
+            TriggeringLabel = "ai_review"
+        };
+
+        await service.TryRemoveTriggeringLabelAsync(context);
+
+        Assert.Contains(logger.WarningMessages, message =>
+            message.Contains("review will continue", StringComparison.Ordinal)
+            && message.Contains("HTTP 403", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Treats_an_already_absent_triggering_label_as_success()
+    {
+        var runner = new FakeCommandRunner(new CommandResult(1, string.Empty, "gh: Label does not exist (HTTP 404)"));
+        var logger = new FakeTextLogger();
+        var service = PullRequestService(runner, TestConfiguration(), logger);
+        var context = TestContext() with
+        {
+            EventAction = "labeled",
+            TriggeringLabel = "ai_review"
+        };
+
+        await service.TryRemoveTriggeringLabelAsync(context);
+
+        Assert.Empty(logger.WarningMessages);
+        Assert.Contains(logger.InfoMessages, message => message.Contains("already absent", StringComparison.Ordinal));
     }
 
     [Fact]

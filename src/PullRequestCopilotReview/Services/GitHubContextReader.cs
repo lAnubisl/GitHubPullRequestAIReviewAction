@@ -37,6 +37,10 @@ public sealed class GitHubContextReader : IGitHubContextReader
 
         var baseElement = pullRequest.GetProperty("base");
         var headElement = pullRequest.GetProperty("head");
+        var triggeringLabel = root.TryGetProperty("label", out var label)
+            && label.ValueKind == JsonValueKind.Object
+            ? GetString(label, "name")
+            : string.Empty;
         return new PullRequestContext(
             _configuration.Repository,
             number,
@@ -45,7 +49,9 @@ public sealed class GitHubContextReader : IGitHubContextReader
             GetString(headElement, "ref"),
             GetString(headElement, "sha"),
             GetString(pullRequest, "title"),
-            GetString(pullRequest, "body"));
+            GetString(pullRequest, "body"),
+            GetString(root, "action"),
+            triggeringLabel);
     }
 
     private static int GetInt(JsonElement element, string name)

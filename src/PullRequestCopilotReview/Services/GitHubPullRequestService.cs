@@ -23,6 +23,59 @@ public sealed class GitHubPullRequestService : IGitHubPullRequestService
         _logger = logger;
     }
 
+    public async Task TryRemoveTriggeringLabelAsync(
+        PullRequestContext context,
+        CancellationToken cancellationToken = default)
+    {
+        if (!string.Equals(context.EventAction, "labeled", StringComparison.Ordinal)
+            || string.IsNullOrWhiteSpace(context.TriggeringLabel))
+        {
+            return;
+        }
+
+        var label = context.TriggeringLabel;
+        try
+        {
+            var result = await _commandRunner.RunAsync(
+                new CommandSpec(
+                    "gh",
+                    new[]
+                    {
+                        "api",
+                        "--method",
+                        "DELETE",
+                        $"repos/{context.Repository}/issues/{context.PullRequestNumber}/labels/{Uri.EscapeDataString(label)}"
+                    },
+                    GitHubEnvironment(),
+                    WorkingDirectory: _configuration.Workspace,
+                    StandardOutputLogging: CommandOutputLogging.CaptureOnly),
+                cancellationToken);
+
+            if (result.ExitCode == 0)
+            {
+                _logger.Info($"Removed triggering label '{label}' from pull request #{context.PullRequestNumber}.");
+                return;
+            }
+
+            var error = result.StandardError.Trim();
+            if (error.Contains("HTTP 404", StringComparison.OrdinalIgnoreCase))
+            {
+                _logger.Info($"Triggering label '{label}' was already absent from pull request #{context.PullRequestNumber}.");
+                return;
+            }
+
+            _logger.Warning($"Could not remove triggering label '{label}' from pull request #{context.PullRequestNumber}; the review will continue. {error}");
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning($"Could not remove triggering label '{label}' from pull request #{context.PullRequestNumber}; the review will continue. {ex.Message}");
+        }
+    }
+
     public async Task<IReadOnlyList<PullRequestFile>> GetChangedFilesAsync(
         PullRequestContext context,
         CancellationToken cancellationToken = default)

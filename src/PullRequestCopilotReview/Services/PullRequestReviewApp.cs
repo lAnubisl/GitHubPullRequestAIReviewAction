@@ -28,6 +28,7 @@ public sealed class PullRequestReviewApp : IReviewApplication
             _secretMasker.Mask(_configuration.GitHubToken, _configuration.CopilotToken, _configuration.JiraAccessToken);
             var context = _contextReader.Read();
             _logger.Info($"Reviewing {context.Repository} pull request #{context.PullRequestNumber}.");
+            await _pullRequestService.TryRemoveTriggeringLabelAsync(context, cancellationToken);
             var gitMetadataPath = Path.Combine(_configuration.Workspace, ".git");
             var checkoutDetected = Directory.Exists(gitMetadataPath) || File.Exists(gitMetadataPath);
             _logger.Info($"Copilot repository workspace: {_configuration.Workspace} (Git checkout metadata detected: {checkoutDetected.ToString().ToLowerInvariant()}; expected pull request HEAD: {context.HeadSha}).");

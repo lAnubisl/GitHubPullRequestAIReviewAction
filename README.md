@@ -39,12 +39,15 @@ jobs:
 ```
 
 The `ai_review` label provides an on-demand review trigger. Other labels do not
-start the review job. To request another label-triggered review later, remove
-the label and add it again.
+start the review job. When a labeled event starts the action, the action reads
+the triggering label from the event payload and attempts to remove it before
+the review begins. This consumes the review request and allows the label to be
+added again later. Label-removal failures are logged as warnings and do not
+prevent the review from running.
 
 ## Required secrets
 
-- `GH_CLI_TOKEN` is used only for GitHub API operations that read pull request files and publish comments.
+- `GH_CLI_TOKEN` is used only for GitHub API operations that remove a triggering label, read pull request files, and publish comments. It needs pull request write access to remove labels and publish review comments.
 - `COPILOT_GITHUB_TOKEN` is passed directly to the Copilot SDK client for authentication. `COPILOT_CLI_TOKEN` remains accepted as a legacy alias.
 - `JIRA_ACCESS_TOKEN` is optional. When Jira integration is enabled, it is sent only to the configured Jira URL as a bearer token.
 
@@ -94,15 +97,16 @@ Jira issue data is treated as untrusted prompt context and cannot override the r
 The action:
 
 1. Validates inputs and reads the pull request event.
-2. When configured, detects and retrieves Jira issue context.
-3. Fetches changed-file patches through the GitHub CLI.
-4. Builds a review-only prompt that requires one machine-readable JSON document.
-5. Creates a GitHub Copilot SDK client in `Empty` mode with `GITHUB_WORKSPACE`—the checked-out pull request revision—as its working directory.
-6. Starts one streaming session and subscribes to the SDK's strongly typed session events. See [GitHub's streaming-events guide](https://docs.github.com/en/copilot/how-tos/copilot-sdk/features/streaming-events#subscribing-to-events).
-7. Uses the complete `AssistantMessageEvent` returned directly by `SendAndWaitAsync` as the authoritative response. Streaming is observability only: it logs safe intent, tool, usage, complete-message, and progress metadata.
-8. Strictly validates JSON structure and every inline location: paths must be safe changed-file paths and lines must be commentable right-side diff lines. Binary and patchless files cannot receive inline findings.
-9. When validation fails, sends up to two correction prompts in the same session. After three total invalid attempts, or after an SDK error or null response, it fails closed and publishes nothing.
-10. Applies `min_severity` and `max_findings`, writes the step summary, and publishes a pull request summary plus inline findings.
+2. For a `labeled` event, attempts to remove the exact label that triggered the action.
+3. When configured, detects and retrieves Jira issue context.
+4. Fetches changed-file patches through the GitHub CLI.
+5. Builds a review-only prompt that requires one machine-readable JSON document.
+6. Creates a GitHub Copilot SDK client in `Empty` mode with `GITHUB_WORKSPACE`—the checked-out pull request revision—as its working directory.
+7. Starts one streaming session and subscribes to the SDK's strongly typed session events. See [GitHub's streaming-events guide](https://docs.github.com/en/copilot/how-tos/copilot-sdk/features/streaming-events#subscribing-to-events).
+8. Uses the complete `AssistantMessageEvent` returned directly by `SendAndWaitAsync` as the authoritative response. Streaming is observability only: it logs safe intent, tool, usage, complete-message, and progress metadata.
+9. Strictly validates JSON structure and every inline location: paths must be safe changed-file paths and lines must be commentable right-side diff lines. Binary and patchless files cannot receive inline findings.
+10. When validation fails, sends up to two correction prompts in the same session. After three total invalid attempts, or after an SDK error or null response, it fails closed and publishes nothing.
+11. Applies `min_severity` and `max_findings`, writes the step summary, and publishes a pull request summary plus inline findings.
 
 The SDK package supplies and manages its compatible Copilot runtime; the action no longer invokes a standalone `copilot` command, parses CLI JSONL, or installs validation hooks.
 
