@@ -48,7 +48,7 @@ prevent the review from running.
 ## Authentication
 
 - `GH_TOKEN` is the standard GitHub CLI authentication variable. Set it to `${{ github.token }}` for GitHub API operations that read pull request files and publish comments.
-- `COPILOT_GITHUB_TOKEN` is passed directly to the Copilot SDK client for authentication. `COPILOT_CLI_TOKEN` remains accepted as a legacy alias.
+- `COPILOT_GITHUB_TOKEN` is passed directly to the Copilot SDK client for authentication.
 - `JIRA_ACCESS_TOKEN` is optional. When Jira integration is enabled, it is sent only to the configured Jira URL as a bearer token.
 
 The action masks all supported token variables. GitHub API credentials are not passed to Copilot, and Copilot credentials are not passed to GitHub API commands.

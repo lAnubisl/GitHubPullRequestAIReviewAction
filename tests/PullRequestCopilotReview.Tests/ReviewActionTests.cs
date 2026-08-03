@@ -9,10 +9,9 @@ public sealed class ReviewActionTests
 {
     private static readonly object EnvironmentLock = new();
     private static readonly string[] ConfigurationVariableNames =
-    {
+    [
         "GH_TOKEN",
         "COPILOT_GITHUB_TOKEN",
-        "COPILOT_CLI_TOKEN",
         "INPUT_MAX_FINDINGS",
         "INPUT_MIN_SEVERITY",
         "INPUT_EXCLUDE_PATHS",
@@ -70,18 +69,6 @@ public sealed class ReviewActionTests
 
         Assert.Equal(ExitCodes.ConfigurationFailure, exception.ExitCode);
         Assert.Contains("owner/repository", exception.Message);
-    }
-
-    [Fact]
-    public void Accepts_the_legacy_copilot_cli_token_alias()
-    {
-        var values = ValidConfigurationValues();
-        values.Remove("COPILOT_GITHUB_TOKEN");
-        values["COPILOT_CLI_TOKEN"] = "legacy-token";
-
-        var configuration = CreateConfiguration(values);
-
-        Assert.Equal("legacy-token", configuration.CopilotToken);
     }
 
     [Fact]
