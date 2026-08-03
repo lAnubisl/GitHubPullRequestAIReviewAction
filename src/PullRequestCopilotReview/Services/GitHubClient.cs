@@ -1,4 +1,5 @@
 using System.Text.Json;
+using PullRequestCopilotReview.Formatters;
 using PullRequestCopilotReview.Interfaces;
 using PullRequestCopilotReview.Models;
 
@@ -8,18 +9,15 @@ public sealed class GitHubClient : IGitHubClient
 {
     private readonly ICommandRunner _commandRunner;
     private readonly IConfigurationHelper _configuration;
-    private readonly IDiffParser _diffParser;
     private readonly ILogger _logger;
 
     public GitHubClient(
         ICommandRunner commandRunner,
         IConfigurationHelper configuration,
-        IDiffParser diffParser,
         ILogger logger)
     {
         _commandRunner = commandRunner;
         _configuration = configuration;
-        _diffParser = diffParser;
         _logger = logger;
     }
 
@@ -97,7 +95,7 @@ public sealed class GitHubClient : IGitHubClient
         return dto.Select(file =>
         {
             var patch = Truncate(file.Patch, 120_000);
-            var hunks = _diffParser.Parse(patch).ToArray();
+            var hunks = DiffHunk.Parse(patch);
             return new PullRequestFile(
                 file.FileName ?? string.Empty,
                 file.Status ?? "modified",
@@ -107,6 +105,19 @@ public sealed class GitHubClient : IGitHubClient
                 hunks);
         }).ToArray();
     }
+
+    private Task<CommandResult> PublishFindingAsync(PullRequestContext pullRequestContext, ReviewFinding finding, CancellationToken cancellationToken = default)
+        => RunApiAsync(
+            [
+                $"repos/{pullRequestContext.Repository}/pulls/{pullRequestContext.PullRequestNumber}/comments",
+                "--method", "POST",
+                "-f", $"body={PullRequestCommentFormatter.Format(finding)}",
+                "-f", $"commit_id={pullRequestContext.HeadSha}",
+                "-f", $"path={finding.File}",
+                "-F", $"line={finding.Line}",
+                "-f", "side=RIGHT"
+            ],
+            cancellationToken);
 
     public async Task<ActionSummary> PublishReviewAsync(
         PullRequestContext context,
@@ -125,18 +136,7 @@ public sealed class GitHubClient : IGitHubClient
                 continue;
             }
 
-            var result = await RunApiAsync(
-                [
-                    $"repos/{context.Repository}/pulls/{context.PullRequestNumber}/comments",
-                    "--method", "POST",
-                    "-f", $"body={FormatFinding(finding)}",
-                    "-f", $"commit_id={context.HeadSha}",
-                    "-f", $"path={finding.File}",
-                    "-F", $"line={finding.Line}",
-                    "-f", "side=RIGHT"
-                ],
-                cancellationToken);
-
+            var result = await PublishFindingAsync(context, finding, cancellationToken);
             if (result.ExitCode == 0)
             {
                 inlinePublished++;
@@ -147,14 +147,12 @@ public sealed class GitHubClient : IGitHubClient
             }
         }
 
-        var body = FormatSummary(review, fallback);
+        var body = PullRequestCommentFormatter.Format(review, fallback);
         var summaryResult = await RunApiAsync(
             [
                 $"repos/{context.Repository}/issues/{context.PullRequestNumber}/comments",
-                "--method",
-                "POST",
-                "-f",
-                $"body={body}"
+                "--method", "POST",
+                "-f", $"body={body}"
             ],
             cancellationToken);
 
@@ -208,33 +206,6 @@ public sealed class GitHubClient : IGitHubClient
 
         return JsonSerializer.Deserialize<PullRequestFileDto[]>(json, options) ?? Array.Empty<PullRequestFileDto>();
     }
-
-    private static string FormatSummary(ReviewResult review, IReadOnlyList<ReviewFinding> fallbackFindings)
-    {
-        var findings = fallbackFindings.Count > 0 ? fallbackFindings : review.Findings;
-        var lines = new List<string>
-        {
-            "## AI Pull Request Review",
-            string.Empty,
-            review.Summary,
-            string.Empty,
-            "### Findings"
-        };
-
-        if (findings.Count == 0)
-        {
-            lines.Add("No findings met the configured threshold.");
-        }
-        else
-        {
-            lines.AddRange(findings.Select(FormatFinding));
-        }
-
-        return string.Join(Environment.NewLine, lines);
-    }
-
-    private static string FormatFinding(ReviewFinding finding)
-        => $"**{finding.Severity}** `{finding.File}:{finding.Line}` - {finding.Title}{Environment.NewLine}{finding.Body}";
 
     private static string? Truncate(string? value, int maxCharacters)
     {

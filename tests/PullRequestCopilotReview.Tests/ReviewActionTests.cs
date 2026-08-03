@@ -314,11 +314,7 @@ public sealed class ReviewActionTests
         var runner = new FakeCommandRunner(new CommandResult(0, string.Empty, string.Empty));
         var logger = new FakeTextLogger();
         var service = CreateGitHubClient(runner, TestConfiguration(), logger);
-        var context = TestContext() with
-        {
-            EventAction = "labeled",
-            TriggeringLabel = "AI review/now"
-        };
+        var context = TestContext(eventAction: "labeled", triggeringLabel: "AI review/now");
 
         await service.TryRemoveTriggeringLabelAsync(context);
 
@@ -338,11 +334,7 @@ public sealed class ReviewActionTests
     {
         var runner = new FakeCommandRunner();
         var service = CreateGitHubClient(runner, TestConfiguration());
-        var context = TestContext() with
-        {
-            EventAction = eventAction,
-            TriggeringLabel = triggeringLabel
-        };
+        var context = TestContext(eventAction, triggeringLabel);
 
         await service.TryRemoveTriggeringLabelAsync(context);
 
@@ -355,11 +347,7 @@ public sealed class ReviewActionTests
         var runner = new FakeCommandRunner(new CommandResult(1, string.Empty, "gh: Forbidden (HTTP 403)"));
         var logger = new FakeTextLogger();
         var service = CreateGitHubClient(runner, TestConfiguration(), logger);
-        var context = TestContext() with
-        {
-            EventAction = "labeled",
-            TriggeringLabel = "ai_review"
-        };
+        var context = TestContext(eventAction: "labeled", triggeringLabel: "ai_review");
 
         await service.TryRemoveTriggeringLabelAsync(context);
 
@@ -374,11 +362,7 @@ public sealed class ReviewActionTests
         var runner = new FakeCommandRunner(new CommandResult(1, string.Empty, "gh: Label does not exist (HTTP 404)"));
         var logger = new FakeTextLogger();
         var service = CreateGitHubClient(runner, TestConfiguration(), logger);
-        var context = TestContext() with
-        {
-            EventAction = "labeled",
-            TriggeringLabel = "ai_review"
-        };
+        var context = TestContext(eventAction: "labeled", triggeringLabel: "ai_review");
 
         await service.TryRemoveTriggeringLabelAsync(context);
 
@@ -652,17 +636,17 @@ public sealed class ReviewActionTests
         }
     }
 
-    private static PullRequestContext TestContext()
-        => new("owner/repo", 7, "main", "base-sha", "feature", "head-sha");
+    private static PullRequestContext TestContext(string eventAction = "", string triggeringLabel = "")
+        => new("owner/repo", 7, "main", "base-sha", "feature", "head-sha", eventAction: eventAction, triggeringLabel: triggeringLabel);
 
     private static PullRequestFile TestFile(string fileName, string patch)
-        => new(fileName, "modified", 1, 0, patch, new DiffParser().Parse(patch));
+        => new(fileName, "modified", 1, 0, patch, DiffHunk.Parse(patch));
 
     private static GitHubClient CreateGitHubClient(
         ICommandRunner runner,
         IConfigurationHelper configuration,
         ILogger? logger = null)
-        => new(runner, configuration, new DiffParser(), logger ?? new FakeTextLogger());
+        => new(runner, configuration, logger ?? new FakeTextLogger());
 
     private static CopilotSdkRunner CopilotRunner(ICopilotSdkClient client, IConfigurationHelper configuration)
         => new(client, configuration, new ReviewResponseValidator(), new CopilotSessionEventLogger(null));

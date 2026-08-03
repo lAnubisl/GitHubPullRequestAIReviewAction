@@ -132,7 +132,6 @@ public sealed class JiraClientTests
         => new(
             new TestHttpClientFactory(handler),
             configuration,
-            new JiraIssueContextParser(),
             new FakeTextLogger());
 
     private static PullRequestContext Context(

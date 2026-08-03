@@ -11,18 +11,15 @@ public sealed class JiraClient : IContextReader<string?, JiraIssueContext?>
     private const string RequestedFields = "summary,description,issuetype,status,priority,labels,components,fixVersions";
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly IConfigurationHelper _configuration;
-    private readonly IJiraIssueContextParser _issueParser;
     private readonly ILogger _logger;
 
     public JiraClient(
         IHttpClientFactory httpClientFactory,
         IConfigurationHelper configuration,
-        IJiraIssueContextParser issueParser,
         ILogger logger)
     {
         _httpClientFactory = httpClientFactory;
         _configuration = configuration;
-        _issueParser = issueParser;
         _logger = logger;
     }
 
@@ -57,7 +54,7 @@ public sealed class JiraClient : IContextReader<string?, JiraIssueContext?>
 
             await using var stream = await response.Content.ReadAsStreamAsync();
             using var document = await JsonDocument.ParseAsync(stream);
-            var issue = _issueParser.Parse(document.RootElement, issueKey, _configuration.JiraUrl!);
+            var issue = new JiraIssueContext(document.RootElement, issueKey, _configuration.JiraUrl!);
             _logger.Info($"Collected Jira context for {issue.Key}.");
             return issue;
         }
