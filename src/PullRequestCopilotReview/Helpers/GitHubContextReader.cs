@@ -8,10 +8,12 @@ public sealed class GitHubContextReader : IContextReader<PullRequestContext>
 {
     private readonly IConfigurationHelper _configuration;
     private readonly Lazy<Task<PullRequestContext>> _context;
+    private readonly ILogger _logger;
 
-    public GitHubContextReader(IConfigurationHelper configuration)
+    public GitHubContextReader(IConfigurationHelper configuration, ILogger logger)
     {
         _configuration = configuration;
+        _logger = logger;
         _context = new Lazy<Task<PullRequestContext>>(ReadCoreAsync);
     }
 
@@ -48,7 +50,7 @@ public sealed class GitHubContextReader : IContextReader<PullRequestContext>
             && label.ValueKind == JsonValueKind.Object
             ? GetString(label, "name")
             : string.Empty;
-        return new PullRequestContext(
+        PullRequestContext context = new(
             _configuration.Repository,
             number,
             GetString(baseElement, "ref"),
@@ -59,6 +61,9 @@ public sealed class GitHubContextReader : IContextReader<PullRequestContext>
             GetString(pullRequest, "body"),
             GetString(root, "action"),
             triggeringLabel);
+
+        _logger.Info($"Reviewing {context.Repository} pull request #{context.PullRequestNumber}.");
+        return context;
     }
 
     private static int GetInt(JsonElement element, string name)

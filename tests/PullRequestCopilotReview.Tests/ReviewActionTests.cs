@@ -153,7 +153,7 @@ public sealed class ReviewActionTests
             """);
 
         var configuration = TestConfiguration(eventPath: eventPath);
-        var reader = new GitHubContextReader(configuration);
+        var reader = new GitHubContextReader(configuration, new FakeTextLogger());
         var context = await reader.ReadAsync();
         var cachedContext = await reader.ReadAsync();
 
@@ -176,7 +176,7 @@ public sealed class ReviewActionTests
         var configuration = TestConfiguration(eventPath: eventPath);
 
         var ex = await Assert.ThrowsAsync<ControlledFailureException>(
-            () => new GitHubContextReader(configuration).ReadAsync());
+            () => new GitHubContextReader(configuration, new FakeTextLogger()).ReadAsync());
 
         Assert.Equal(ExitCodes.ConfigurationFailure, ex.ExitCode);
         Assert.Contains("pull request event", ex.Message);
@@ -187,7 +187,7 @@ public sealed class ReviewActionTests
     {
         var configuration = TestConfiguration(githubToken: "github-secret", copilotToken: "copilot-secret");
 
-        var githubEnv = PullRequestService(new FakeCommandRunner(), configuration).GitHubEnvironment();
+        var githubEnv = CreateGitHubClient(new FakeCommandRunner(), configuration).GitHubEnvironment();
         var copilotOptions = CopilotRunner(new FakeCopilotSdkClient(), configuration)
             .BuildSessionOptions();
 
@@ -279,7 +279,7 @@ public sealed class ReviewActionTests
         var longPatch = "@@ -1 +1 @@\n+" + new string('x', 130_000);
         var runner = new FakeCommandRunner(new CommandResult(0, $$"""[[{"filename":"src/Big.cs","status":"modified","additions":1,"deletions":0,"patch":{{JsonString(longPatch)}}}]]""", string.Empty));
         var configuration = TestConfiguration();
-        var service = PullRequestService(runner, configuration);
+        var service = CreateGitHubClient(runner, configuration);
 
         var files = await service.GetChangedFilesAsync(TestContext());
 
@@ -297,7 +297,7 @@ public sealed class ReviewActionTests
             $$"""[[{"filename":"src/App.cs","status":"modified","additions":2,"deletions":1,"patch":{{JsonString(patch)}}},{"filename":"README.md","status":"modified","additions":1,"deletions":0,"patch":"@@ -1 +1 @@\n+docs"}]]""",
             string.Empty));
         var logger = new FakeTextLogger();
-        var service = PullRequestService(runner, TestConfiguration(), logger);
+        var service = CreateGitHubClient(runner, TestConfiguration(), logger);
 
         await service.GetChangedFilesAsync(TestContext());
 
@@ -313,7 +313,7 @@ public sealed class ReviewActionTests
     {
         var runner = new FakeCommandRunner(new CommandResult(0, string.Empty, string.Empty));
         var logger = new FakeTextLogger();
-        var service = PullRequestService(runner, TestConfiguration(), logger);
+        var service = CreateGitHubClient(runner, TestConfiguration(), logger);
         var context = TestContext() with
         {
             EventAction = "labeled",
@@ -337,7 +337,7 @@ public sealed class ReviewActionTests
     public async Task Does_not_remove_a_label_without_a_labeled_event(string eventAction, string triggeringLabel)
     {
         var runner = new FakeCommandRunner();
-        var service = PullRequestService(runner, TestConfiguration());
+        var service = CreateGitHubClient(runner, TestConfiguration());
         var context = TestContext() with
         {
             EventAction = eventAction,
@@ -354,7 +354,7 @@ public sealed class ReviewActionTests
     {
         var runner = new FakeCommandRunner(new CommandResult(1, string.Empty, "gh: Forbidden (HTTP 403)"));
         var logger = new FakeTextLogger();
-        var service = PullRequestService(runner, TestConfiguration(), logger);
+        var service = CreateGitHubClient(runner, TestConfiguration(), logger);
         var context = TestContext() with
         {
             EventAction = "labeled",
@@ -373,7 +373,7 @@ public sealed class ReviewActionTests
     {
         var runner = new FakeCommandRunner(new CommandResult(1, string.Empty, "gh: Label does not exist (HTTP 404)"));
         var logger = new FakeTextLogger();
-        var service = PullRequestService(runner, TestConfiguration(), logger);
+        var service = CreateGitHubClient(runner, TestConfiguration(), logger);
         var context = TestContext() with
         {
             EventAction = "labeled",
@@ -439,11 +439,11 @@ public sealed class ReviewActionTests
     {
         var runner = new FakeCommandRunner(new CommandResult(0, "{}", string.Empty));
         var configuration = TestConfiguration();
-        var publisher = new ReviewPublisher(runner, configuration);
+        var publisher = CreateGitHubClient(runner, configuration);
         var review = new ReviewResult("Review done.", [new ReviewFinding("medium", "src/App.cs", 99, "Bug", "Fix it.", "high")]);
         var files = new[] { TestFile("src/App.cs", "@@ -1 +1,2 @@\n line\n+new line") };
 
-        var summary = await publisher.PublishAsync(TestContext(), files, review);
+        var summary = await publisher.PublishReviewAsync(TestContext(), files, review);
 
         Assert.Single(summary.FallbackFindings);
         Assert.Single(runner.Calls);
@@ -457,13 +457,13 @@ public sealed class ReviewActionTests
             new CommandResult(0, "{}", string.Empty),
             new CommandResult(0, "{}", string.Empty));
         var configuration = TestConfiguration();
-        var publisher = new ReviewPublisher(runner, configuration);
+        var publisher = CreateGitHubClient(runner, configuration);
         var review = new ReviewResult(
             "Review done.",
             [new ReviewFinding("medium", "src/App.cs", 2, "Bug", "Fix it.", "high")]);
         var files = new[] { TestFile("src/App.cs", "@@ -1 +1,2 @@\n line\n+new line") };
 
-        var summary = await publisher.PublishAsync(TestContext(), files, review);
+        var summary = await publisher.PublishReviewAsync(TestContext(), files, review);
 
         Assert.Equal(1, summary.InlineCommentsPublished);
         Assert.Empty(summary.FallbackFindings);
@@ -501,13 +501,13 @@ public sealed class ReviewActionTests
         var app = new PullRequestReviewApp(
             new TextLogger(),
             configuration,
-            new GitHubContextReader(configuration),
-            PullRequestService(runner, configuration),
+            new GitHubContextReader(configuration, new TextLogger()),
+            CreateGitHubClient(runner, configuration),
+            new JiraIssueKeyDetector(),
             new FakeJiraContextService(),
             new PromptBuilder(configuration),
             new FakeCopilotRunner(review),
             new StepSummaryWriter(configuration),
-            new ReviewPublisher(runner, configuration),
             new PathFilter(),
             new GitHubSecretMasker(configuration));
 
@@ -557,13 +557,13 @@ public sealed class ReviewActionTests
         var app = new PullRequestReviewApp(
             new FakeTextLogger(),
             configuration,
-            new GitHubContextReader(configuration),
-            PullRequestService(commandRunner, configuration),
+            new GitHubContextReader(configuration, new FakeTextLogger()),
+            CreateGitHubClient(commandRunner, configuration),
+            new JiraIssueKeyDetector(),
             jiraService,
             new PromptBuilder(configuration),
             copilotRunner,
             new StepSummaryWriter(configuration),
-            new ReviewPublisher(commandRunner, configuration),
             new PathFilter(),
             secretMasker);
 
@@ -571,6 +571,7 @@ public sealed class ReviewActionTests
 
         Assert.Equal(ExitCodes.Success, exitCode);
         Assert.Equal(1, jiraService.Calls);
+        Assert.Equal("PAY-42", jiraService.IssueKey);
         Assert.Contains("Summary: Payment ticket", copilotRunner.Prompt);
         Assert.Contains("Ticket requirements", copilotRunner.Prompt);
         Assert.True(secretMasker.WasCalled);
@@ -657,7 +658,7 @@ public sealed class ReviewActionTests
     private static PullRequestFile TestFile(string fileName, string patch)
         => new(fileName, "modified", 1, 0, patch, new DiffParser().Parse(patch));
 
-    private static GitHubPullRequestService PullRequestService(
+    private static GitHubClient CreateGitHubClient(
         ICommandRunner runner,
         IConfigurationHelper configuration,
         ILogger? logger = null)

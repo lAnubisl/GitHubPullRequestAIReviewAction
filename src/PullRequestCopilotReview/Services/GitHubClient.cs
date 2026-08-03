@@ -4,14 +4,14 @@ using PullRequestCopilotReview.Models;
 
 namespace PullRequestCopilotReview.Services;
 
-public sealed class GitHubPullRequestService : IGitHubPullRequestService
+public sealed class GitHubClient : IGitHubClient
 {
     private readonly ICommandRunner _commandRunner;
     private readonly IConfigurationHelper _configuration;
     private readonly IDiffParser _diffParser;
     private readonly ILogger _logger;
 
-    public GitHubPullRequestService(
+    public GitHubClient(
         ICommandRunner commandRunner,
         IConfigurationHelper configuration,
         IDiffParser diffParser,
@@ -30,25 +30,20 @@ public sealed class GitHubPullRequestService : IGitHubPullRequestService
         if (!string.Equals(context.EventAction, "labeled", StringComparison.Ordinal)
             || string.IsNullOrWhiteSpace(context.TriggeringLabel))
         {
+            // Triggered by a different event or no label specified, do nothing
             return;
         }
 
         var label = context.TriggeringLabel;
         try
         {
-            CommandSpec removeLabelCommand = new (
-                "gh",
+            CommandResult result = await RunApiAsync(
                 [
-                    "api",
-                    "--method",
-                    "DELETE",
+                    "--method", "DELETE",
                     $"repos/{context.Repository}/issues/{context.PullRequestNumber}/labels/{Uri.EscapeDataString(label)}"
                 ],
-                GitHubEnvironment(),
-                WorkingDirectory: _configuration.Workspace,
-                StandardOutputLogging: CommandOutputLogging.CaptureOnly);
-
-            CommandResult result = await _commandRunner.RunAsync(removeLabelCommand, cancellationToken);
+                cancellationToken,
+                CommandOutputLogging.CaptureOnly);
             if (result.ExitCode == 0)
             {
                 _logger.Info($"Removed triggering label '{label}' from pull request #{context.PullRequestNumber}.");
@@ -78,19 +73,14 @@ public sealed class GitHubPullRequestService : IGitHubPullRequestService
         PullRequestContext context,
         CancellationToken cancellationToken = default)
     {
-        var result = await _commandRunner.RunAsync(
-            new CommandSpec(
-                "gh",
-                [
-                    "api",
-                    $"repos/{context.Repository}/pulls/{context.PullRequestNumber}/files?per_page=100",
-                    "--paginate",
-                    "--slurp"
-                ],
-                GitHubEnvironment(),
-                WorkingDirectory: _configuration.Workspace,
-                StandardOutputLogging: CommandOutputLogging.CaptureOnly),
-            cancellationToken);
+        var result = await RunApiAsync(
+            [
+                $"repos/{context.Repository}/pulls/{context.PullRequestNumber}/files?per_page=100",
+                "--paginate",
+                "--slurp" // Slurp all pages into a single response
+            ],
+            cancellationToken,
+            CommandOutputLogging.CaptureOnly);
 
         if (result.ExitCode != 0)
         {
@@ -118,6 +108,64 @@ public sealed class GitHubPullRequestService : IGitHubPullRequestService
         }).ToArray();
     }
 
+    public async Task<ActionSummary> PublishReviewAsync(
+        PullRequestContext context,
+        IReadOnlyList<PullRequestFile> files,
+        ReviewResult review,
+        CancellationToken cancellationToken = default)
+    {
+        var fallback = new List<ReviewFinding>();
+        var inlinePublished = 0;
+
+        foreach (var finding in review.Findings)
+        {
+            if (!files.Any(file => CanMapFindingToFile(finding, file)))
+            {
+                fallback.Add(finding);
+                continue;
+            }
+
+            var result = await RunApiAsync(
+                [
+                    $"repos/{context.Repository}/pulls/{context.PullRequestNumber}/comments",
+                    "--method", "POST",
+                    "-f", $"body={FormatFinding(finding)}",
+                    "-f", $"commit_id={context.HeadSha}",
+                    "-f", $"path={finding.File}",
+                    "-F", $"line={finding.Line}",
+                    "-f", "side=RIGHT"
+                ],
+                cancellationToken);
+
+            if (result.ExitCode == 0)
+            {
+                inlinePublished++;
+            }
+            else
+            {
+                fallback.Add(finding);
+            }
+        }
+
+        var body = FormatSummary(review, fallback);
+        var summaryResult = await RunApiAsync(
+            [
+                $"repos/{context.Repository}/issues/{context.PullRequestNumber}/comments",
+                "--method",
+                "POST",
+                "-f",
+                $"body={body}"
+            ],
+            cancellationToken);
+
+        if (summaryResult.ExitCode != 0)
+        {
+            throw new ControlledFailureException(ExitCodes.GitHubFailure, $"Failed to publish review summary: {summaryResult.StandardError.Trim()}");
+        }
+
+        return new ActionSummary(inlinePublished, fallback);
+    }
+
     public IReadOnlyDictionary<string, string> GitHubEnvironment()
         => new Dictionary<string, string>
         {
@@ -125,6 +173,23 @@ public sealed class GitHubPullRequestService : IGitHubPullRequestService
             ["GITHUB_TOKEN"] = _configuration.GitHubToken,
             ["NO_COLOR"] = "1"
         };
+
+    public static bool CanMapFindingToFile(ReviewFinding finding, PullRequestFile file)
+        => string.Equals(finding.File.Replace('\\', '/'), file.FileName.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase)
+           && file.Hunks.Any(hunk => hunk.NewLines.Contains(finding.Line));
+
+    private Task<CommandResult> RunApiAsync(
+        IReadOnlyList<string> arguments,
+        CancellationToken cancellationToken,
+        CommandOutputLogging standardOutputLogging = CommandOutputLogging.Stream)
+        => _commandRunner.RunAsync(
+            new CommandSpec(
+                "gh",
+                ["api", .. arguments],
+                GitHubEnvironment(),
+                WorkingDirectory: _configuration.Workspace,
+                StandardOutputLogging: standardOutputLogging),
+            cancellationToken);
 
     private static IReadOnlyList<PullRequestFileDto> ParseFiles(string json)
     {
@@ -143,6 +208,33 @@ public sealed class GitHubPullRequestService : IGitHubPullRequestService
 
         return JsonSerializer.Deserialize<PullRequestFileDto[]>(json, options) ?? Array.Empty<PullRequestFileDto>();
     }
+
+    private static string FormatSummary(ReviewResult review, IReadOnlyList<ReviewFinding> fallbackFindings)
+    {
+        var findings = fallbackFindings.Count > 0 ? fallbackFindings : review.Findings;
+        var lines = new List<string>
+        {
+            "## AI Pull Request Review",
+            string.Empty,
+            review.Summary,
+            string.Empty,
+            "### Findings"
+        };
+
+        if (findings.Count == 0)
+        {
+            lines.Add("No findings met the configured threshold.");
+        }
+        else
+        {
+            lines.AddRange(findings.Select(FormatFinding));
+        }
+
+        return string.Join(Environment.NewLine, lines);
+    }
+
+    private static string FormatFinding(ReviewFinding finding)
+        => $"**{finding.Severity}** `{finding.File}:{finding.Line}` - {finding.Title}{Environment.NewLine}{finding.Body}";
 
     private static string? Truncate(string? value, int maxCharacters)
     {

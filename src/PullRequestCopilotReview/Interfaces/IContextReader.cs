@@ -2,5 +2,10 @@ namespace PullRequestCopilotReview.Interfaces;
 
 public interface IContextReader<TResult>
 {
-    public Task<TResult> ReadAsync();
+    Task<TResult> ReadAsync();
+}
+
+public interface IContextReader<TArgument, TResult>
+{
+    Task<TResult> ReadAsync(TArgument? argument = default);
 }

@@ -6,33 +6,27 @@ using PullRequestCopilotReview.Models;
 
 namespace PullRequestCopilotReview.Services;
 
-public sealed class JiraContextService : IContextReader<JiraIssueContext?>
+public sealed class JiraClient : IContextReader<string?, JiraIssueContext?>
 {
     private const string RequestedFields = "summary,description,issuetype,status,priority,labels,components,fixVersions";
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly IConfigurationHelper _configuration;
-    private readonly IContextReader<PullRequestContext> _pullRequestContextReader;
-    private readonly IJiraIssueKeyDetector _keyDetector;
     private readonly IJiraIssueContextParser _issueParser;
     private readonly ILogger _logger;
 
-    public JiraContextService(
+    public JiraClient(
         IHttpClientFactory httpClientFactory,
         IConfigurationHelper configuration,
-        IContextReader<PullRequestContext> pullRequestContextReader,
-        IJiraIssueKeyDetector keyDetector,
         IJiraIssueContextParser issueParser,
         ILogger logger)
     {
         _httpClientFactory = httpClientFactory;
         _configuration = configuration;
-        _pullRequestContextReader = pullRequestContextReader;
-        _keyDetector = keyDetector;
         _issueParser = issueParser;
         _logger = logger;
     }
 
-    public async Task<JiraIssueContext?> ReadAsync()
+    public async Task<JiraIssueContext?> ReadAsync(string? issueKey = default)
     {
         if (!_configuration.JiraEnabled)
         {
@@ -40,11 +34,8 @@ public sealed class JiraContextService : IContextReader<JiraIssueContext?>
             return null;
         }
 
-        var context = await _pullRequestContextReader.ReadAsync();
-        var issueKey = _keyDetector.Detect(context, _configuration.JiraProjectKey!);
         if (issueKey is null)
         {
-            _logger.Info($"No {_configuration.JiraProjectKey}-<number> Jira issue key was found in the pull request branch, title, or body; continuing without Jira context.");
             return null;
         }
 
