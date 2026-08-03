@@ -31,7 +31,7 @@ jobs:
           min_severity: medium
           max_findings: 10
         env:
-          GH_CLI_TOKEN: ${{ secrets.GH_CLI_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
 ```
 
@@ -39,9 +39,9 @@ The `ai_review` label provides an on-demand review trigger. Other labels do not
 start the review job. To request another label-triggered review later, remove
 the label and add it again.
 
-## Required secrets
+## Authentication
 
-- `GH_CLI_TOKEN` is used only for GitHub API operations that read pull request files and publish comments.
+- `GH_TOKEN` is the standard GitHub CLI authentication variable. Set it to `${{ github.token }}` for GitHub API operations that read pull request files and publish comments.
 - `COPILOT_GITHUB_TOKEN` is passed directly to the Copilot SDK client for authentication. `COPILOT_CLI_TOKEN` remains accepted as a legacy alias.
 
 The action masks all supported token variables. GitHub API credentials are not passed to Copilot, and Copilot credentials are not passed to GitHub API commands.

@@ -10,7 +10,7 @@ public sealed class ReviewActionTests
     private static readonly object EnvironmentLock = new();
     private static readonly string[] ConfigurationVariableNames =
     {
-        "GH_CLI_TOKEN",
+        "GH_TOKEN",
         "COPILOT_GITHUB_TOKEN",
         "COPILOT_CLI_TOKEN",
         "INPUT_MAX_FINDINGS",
@@ -26,7 +26,7 @@ public sealed class ReviewActionTests
     };
 
     [Theory]
-    [InlineData("GH_CLI_TOKEN")]
+    [InlineData("GH_TOKEN")]
     [InlineData("COPILOT_GITHUB_TOKEN")]
     [InlineData("GITHUB_REPOSITORY")]
     [InlineData("GITHUB_EVENT_PATH")]
@@ -372,7 +372,7 @@ public sealed class ReviewActionTests
         string? stepSummaryPath = null)
         => CreateConfiguration(new Dictionary<string, string?>
         {
-            ["GH_CLI_TOKEN"] = githubToken,
+            ["GH_TOKEN"] = githubToken,
             ["COPILOT_GITHUB_TOKEN"] = copilotToken,
             ["INPUT_MAX_FINDINGS"] = maxFindings.ToString(),
             ["INPUT_MIN_SEVERITY"] = minSeverity,
@@ -388,7 +388,7 @@ public sealed class ReviewActionTests
     private static Dictionary<string, string?> ValidConfigurationValues()
         => new()
         {
-            ["GH_CLI_TOKEN"] = "gh-token",
+            ["GH_TOKEN"] = "gh-token",
             ["COPILOT_GITHUB_TOKEN"] = "copilot-token",
             ["GITHUB_REPOSITORY"] = "owner/repo",
             ["GITHUB_EVENT_PATH"] = typeof(ReviewActionTests).Assembly.Location,

@@ -37,12 +37,12 @@ runs:
     - name: Mask review tokens
       shell: bash
       env:
-        GH_CLI_TOKEN: ${{ env.GH_CLI_TOKEN }}
+        GH_TOKEN: ${{ env.GH_TOKEN }}
         COPILOT_GITHUB_TOKEN: ${{ env.COPILOT_GITHUB_TOKEN }}
         COPILOT_CLI_TOKEN: ${{ env.COPILOT_CLI_TOKEN }}
       run: |
-        if [ -n "${GH_CLI_TOKEN:-}" ]; then
-          echo "::add-mask::$GH_CLI_TOKEN"
+        if [ -n "${GH_TOKEN:-}" ]; then
+          echo "::add-mask::$GH_TOKEN"
         fi
         if [ -n "${COPILOT_GITHUB_TOKEN:-}" ]; then
           echo "::add-mask::$COPILOT_GITHUB_TOKEN"
@@ -65,7 +65,11 @@ runs:
         INPUT_COPILOT_MODEL: ${{ inputs.copilot_model }}
         INPUT_COPILOT_EXTRA_INSTRUCTIONS: ${{ inputs.copilot_extra_instructions }}
         INPUT_FAIL_ON_FINDINGS: ${{ inputs.fail_on_findings }}
-        GH_CLI_TOKEN: ${{ env.GH_CLI_TOKEN }}
+        GH_TOKEN: ${{ env.GH_TOKEN }}
         COPILOT_GITHUB_TOKEN: ${{ env.COPILOT_GITHUB_TOKEN }}
         COPILOT_CLI_TOKEN: ${{ env.COPILOT_CLI_TOKEN }}
-      run: dotnet run --project "$GITHUB_ACTION_PATH/src/PullRequestCopilotReview/PullRequestCopilotReview.csproj" --configuration Release --no-launch-profile
+      run: |
+        dotnet run \
+          --project "$GITHUB_ACTION_PATH/src/PullRequestCopilotReview/PullRequestCopilotReview.csproj" \
+          --configuration Release \
+          --no-launch-profile

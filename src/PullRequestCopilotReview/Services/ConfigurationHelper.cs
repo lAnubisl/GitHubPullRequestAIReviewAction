@@ -19,7 +19,7 @@ public sealed class ConfigurationHelper : IConfigurationHelper
         CopilotModel = EmptyToNull(GetActionInput("copilot_model"));
         CopilotExtraInstructions = EmptyToNull(GetActionInput("copilot_extra_instructions"));
         FailOnFindings = ParseBoolActionInput("fail_on_findings", false);
-        GitHubToken = RequiredEnvironmentVariable("GH_CLI_TOKEN");
+        GitHubToken = RequiredEnvironmentVariable("GH_TOKEN");
         CopilotToken = RequiredCopilotToken();
         Repository = ParseRepository();
         EventPath = RequiredFileEnvironmentVariable("GITHUB_EVENT_PATH");

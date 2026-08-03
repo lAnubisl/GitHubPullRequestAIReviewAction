@@ -22,5 +22,5 @@ jobs:
           min_severity: medium
           max_findings: 10
         env:
-          GH_CLI_TOKEN: ${{ secrets.GH_CLI_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
