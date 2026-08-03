@@ -1,7 +1,7 @@
 using PullRequestCopilotReview.Interfaces;
 using System.Text.RegularExpressions;
 
-namespace PullRequestCopilotReview.Services;
+namespace PullRequestCopilotReview.Helpers;
 
 public sealed class ConfigurationHelper : IConfigurationHelper
 {

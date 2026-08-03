@@ -1,4 +1,5 @@
 using PullRequestCopilotReview;
+using PullRequestCopilotReview.Helpers;
 using PullRequestCopilotReview.Interfaces;
 using PullRequestCopilotReview.Models;
 using PullRequestCopilotReview.Services;
@@ -134,7 +135,7 @@ public sealed class ReviewActionTests
     }
 
     [Fact]
-    public void Infers_pull_request_context_from_event_path()
+    public async Task Infers_pull_request_context_from_event_path()
     {
         using var temp = new TempWorkspace();
         var eventPath = temp.WriteEvent("""
@@ -152,8 +153,11 @@ public sealed class ReviewActionTests
             """);
 
         var configuration = TestConfiguration(eventPath: eventPath);
-        var context = new GitHubContextReader(configuration).Read();
+        var reader = new GitHubContextReader(configuration);
+        var context = await reader.ReadAsync();
+        var cachedContext = await reader.ReadAsync();
 
+        Assert.Same(context, cachedContext);
         Assert.Equal("owner/repo", context.Repository);
         Assert.Equal(42, context.PullRequestNumber);
         Assert.Equal("main", context.BaseRef);
@@ -165,13 +169,14 @@ public sealed class ReviewActionTests
     }
 
     [Fact]
-    public void Fails_outside_pull_request_context()
+    public async Task Fails_outside_pull_request_context()
     {
         using var temp = new TempWorkspace();
         var eventPath = temp.WriteEvent("""{"ref":"refs/heads/main"}""");
         var configuration = TestConfiguration(eventPath: eventPath);
 
-        var ex = Assert.Throws<ControlledFailureException>(() => new GitHubContextReader(configuration).Read());
+        var ex = await Assert.ThrowsAsync<ControlledFailureException>(
+            () => new GitHubContextReader(configuration).ReadAsync());
 
         Assert.Equal(ExitCodes.ConfigurationFailure, ex.ExitCode);
         Assert.Contains("pull request event", ex.Message);
@@ -505,7 +510,7 @@ public sealed class ReviewActionTests
             new StepSummaryWriter(configuration),
             new ReviewPublisher(runner, configuration),
             new PathFilter(),
-            new GitHubSecretMasker());
+            new GitHubSecretMasker(configuration));
 
         var exitCode = await app.RunAsync();
 
@@ -569,7 +574,7 @@ public sealed class ReviewActionTests
         Assert.Equal(1, jiraService.Calls);
         Assert.Contains("Summary: Payment ticket", copilotRunner.Prompt);
         Assert.Contains("Ticket requirements", copilotRunner.Prompt);
-        Assert.Contains("jira-secret", secretMasker.Secrets);
+        Assert.True(secretMasker.WasCalled);
     }
 
     private static IConfigurationHelper TestConfiguration(

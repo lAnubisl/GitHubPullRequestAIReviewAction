@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using PullRequestCopilotReview;
+using PullRequestCopilotReview.Helpers;
 using PullRequestCopilotReview.Interfaces;
 using PullRequestCopilotReview.Models;
 using PullRequestCopilotReview.Services;
@@ -42,9 +43,9 @@ public sealed class JiraContextServiceTests
     public async Task Skips_the_request_when_no_matching_key_exists()
     {
         var handler = new RecordingHandler(_ => throw new InvalidOperationException("HTTP should not be called."));
-        var service = Service(handler, new JiraConfiguration());
+        var service = Service(handler, new JiraConfiguration(), Context("feature/no-ticket"));
 
-        var result = await service.GetAsync(Context("feature/no-ticket"));
+        var result = await service.ReadAsync();
 
         Assert.Null(result);
         Assert.Equal(0, handler.Calls);
@@ -75,9 +76,9 @@ public sealed class JiraContextServiceTests
                 }
                 """);
         });
-        var service = Service(handler, new JiraConfiguration());
+        var service = Service(handler, new JiraConfiguration(), Context("feature/PAY-42-refunds"));
 
-        var result = await service.GetAsync(Context("feature/PAY-42-refunds"));
+        var result = await service.ReadAsync();
 
         Assert.NotNull(result);
         Assert.Equal("PAY-42", result.Key);
@@ -101,10 +102,11 @@ public sealed class JiraContextServiceTests
     {
         var service = Service(
             new RecordingHandler(_ => Json(HttpStatusCode.Unauthorized, "{}")),
-            new JiraConfiguration());
+            new JiraConfiguration(),
+            Context("PAY-42"));
 
         var exception = await Assert.ThrowsAsync<ControlledFailureException>(
-            () => service.GetAsync(Context("PAY-42")));
+            () => service.ReadAsync());
 
         Assert.Equal(ExitCodes.JiraFailure, exception.ExitCode);
         Assert.Contains("HTTP 401", exception.Message);
@@ -116,20 +118,26 @@ public sealed class JiraContextServiceTests
     {
         var service = Service(
             new RecordingHandler(_ => Json(HttpStatusCode.OK, "not-json")),
-            new JiraConfiguration());
+            new JiraConfiguration(),
+            Context("PAY-42"));
 
         var exception = await Assert.ThrowsAsync<ControlledFailureException>(
-            () => service.GetAsync(Context("PAY-42")));
+            () => service.ReadAsync());
 
         Assert.Equal(ExitCodes.JiraFailure, exception.ExitCode);
         Assert.Contains("invalid response", exception.Message);
     }
 
-    private static JiraContextService Service(HttpMessageHandler handler, IConfigurationHelper configuration)
+    private static JiraContextService Service(
+        HttpMessageHandler handler,
+        IConfigurationHelper configuration,
+        PullRequestContext context)
         => new(
             new TestHttpClientFactory(handler),
             configuration,
+            new FakeContextReader<PullRequestContext>(context),
             new JiraIssueKeyDetector(),
+            new JiraIssueContextParser(),
             new FakeTextLogger());
 
     private static PullRequestContext Context(

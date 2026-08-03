@@ -2,23 +2,30 @@ using System.Text.Json;
 using PullRequestCopilotReview.Interfaces;
 using PullRequestCopilotReview.Models;
 
-namespace PullRequestCopilotReview.Services;
+namespace PullRequestCopilotReview.Helpers;
 
-public sealed class GitHubContextReader : IGitHubContextReader
+public sealed class GitHubContextReader : IContextReader<PullRequestContext>
 {
     private readonly IConfigurationHelper _configuration;
+    private readonly Lazy<Task<PullRequestContext>> _context;
 
     public GitHubContextReader(IConfigurationHelper configuration)
     {
         _configuration = configuration;
+        _context = new Lazy<Task<PullRequestContext>>(ReadCoreAsync);
     }
 
-    public PullRequestContext Read()
+    public Task<PullRequestContext> ReadAsync()
+        => _context.Value;
+
+    private async Task<PullRequestContext> ReadCoreAsync()
     {
-        using var stream = File.OpenRead(_configuration.EventPath);
-        using var document = JsonDocument.Parse(stream);
+        await using var stream = File.OpenRead(_configuration.EventPath);
+        using var document = await JsonDocument.ParseAsync(stream);
         var root = document.RootElement;
 
+        // Read the internals of the GitHub pull_request event.
+        // See https://docs.github.com/en/webhooks/webhook-events-and-payloads#pull_request
         if (!root.TryGetProperty("pull_request", out var pullRequest))
         {
             throw new ControlledFailureException(ExitCodes.ConfigurationFailure, "This action requires a pull request event context. Configure the consumer workflow with a pull_request trigger.");

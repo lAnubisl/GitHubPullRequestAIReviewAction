@@ -6,29 +6,33 @@ using PullRequestCopilotReview.Models;
 
 namespace PullRequestCopilotReview.Services;
 
-public sealed class JiraContextService : IJiraContextService
+public sealed class JiraContextService : IContextReader<JiraIssueContext?>
 {
     private const string RequestedFields = "summary,description,issuetype,status,priority,labels,components,fixVersions";
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly IConfigurationHelper _configuration;
+    private readonly IContextReader<PullRequestContext> _pullRequestContextReader;
     private readonly IJiraIssueKeyDetector _keyDetector;
+    private readonly IJiraIssueContextParser _issueParser;
     private readonly ILogger _logger;
 
     public JiraContextService(
         IHttpClientFactory httpClientFactory,
         IConfigurationHelper configuration,
+        IContextReader<PullRequestContext> pullRequestContextReader,
         IJiraIssueKeyDetector keyDetector,
+        IJiraIssueContextParser issueParser,
         ILogger logger)
     {
         _httpClientFactory = httpClientFactory;
         _configuration = configuration;
+        _pullRequestContextReader = pullRequestContextReader;
         _keyDetector = keyDetector;
+        _issueParser = issueParser;
         _logger = logger;
     }
 
-    public async Task<JiraIssueContext?> GetAsync(
-        PullRequestContext context,
-        CancellationToken cancellationToken = default)
+    public async Task<JiraIssueContext?> ReadAsync()
     {
         if (!_configuration.JiraEnabled)
         {
@@ -36,6 +40,7 @@ public sealed class JiraContextService : IJiraContextService
             return null;
         }
 
+        var context = await _pullRequestContextReader.ReadAsync();
         var issueKey = _keyDetector.Detect(context, _configuration.JiraProjectKey!);
         if (issueKey is null)
         {
@@ -53,16 +58,15 @@ public sealed class JiraContextService : IJiraContextService
             using var httpClient = _httpClientFactory.CreateClient();
             using var response = await httpClient.SendAsync(
                 request,
-                HttpCompletionOption.ResponseHeadersRead,
-                cancellationToken);
+                HttpCompletionOption.ResponseHeadersRead);
             if (!response.IsSuccessStatusCode)
             {
                 throw Failure(issueKey, response.StatusCode);
             }
 
-            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-            using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
-            var issue = Parse(document.RootElement, issueKey);
+            await using var stream = await response.Content.ReadAsStreamAsync();
+            using var document = await JsonDocument.ParseAsync(stream);
+            var issue = _issueParser.Parse(document.RootElement, issueKey, _configuration.JiraUrl!);
             _logger.Info($"Collected Jira context for {issue.Key}.");
             return issue;
         }
@@ -70,7 +74,7 @@ public sealed class JiraContextService : IJiraContextService
         {
             throw;
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException)
         {
             throw new ControlledFailureException(
                 ExitCodes.JiraFailure,
@@ -92,72 +96,8 @@ public sealed class JiraContextService : IJiraContextService
         }
     }
 
-    private JiraIssueContext Parse(JsonElement root, string requestedKey)
-    {
-        if (root.ValueKind != JsonValueKind.Object
-            || !root.TryGetProperty("fields", out var fields)
-            || fields.ValueKind != JsonValueKind.Object)
-        {
-            throw new JsonException("Jira issue response did not contain a fields object.");
-        }
-
-        var key = requestedKey;
-
-        return new JiraIssueContext(
-            key,
-            $"{_configuration.JiraUrl}/browse/{Uri.EscapeDataString(key)}",
-            GetString(fields, "summary"),
-            GetText(fields, "description"),
-            GetNestedString(fields, "issuetype", "name"),
-            GetNestedString(fields, "status", "name"),
-            GetNestedString(fields, "priority", "name"),
-            GetStringArray(fields, "labels"),
-            GetNamedArray(fields, "components"),
-            GetNamedArray(fields, "fixVersions"));
-    }
-
     private static ControlledFailureException Failure(string issueKey, HttpStatusCode statusCode)
         => new(
             ExitCodes.JiraFailure,
             $"Failed to retrieve Jira issue {issueKey}: Jira returned HTTP {(int)statusCode} ({statusCode}).");
-
-    private static string GetString(JsonElement element, string name)
-        => element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
-            ? value.GetString() ?? string.Empty
-            : string.Empty;
-
-    private static string GetText(JsonElement element, string name)
-    {
-        if (!element.TryGetProperty(name, out var value) || value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
-        {
-            return string.Empty;
-        }
-
-        return value.ValueKind == JsonValueKind.String
-            ? value.GetString() ?? string.Empty
-            : value.GetRawText();
-    }
-
-    private static string GetNestedString(JsonElement element, string name, string nestedName)
-        => element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Object
-            ? GetString(value, nestedName)
-            : string.Empty;
-
-    private static IReadOnlyList<string> GetStringArray(JsonElement element, string name)
-        => element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Array
-            ? value.EnumerateArray()
-                .Where(item => item.ValueKind == JsonValueKind.String)
-                .Select(item => item.GetString() ?? string.Empty)
-                .Where(item => item.Length > 0)
-                .ToArray()
-            : Array.Empty<string>();
-
-    private static IReadOnlyList<string> GetNamedArray(JsonElement element, string name)
-        => element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Array
-            ? value.EnumerateArray()
-                .Where(item => item.ValueKind == JsonValueKind.Object)
-                .Select(item => GetString(item, "name"))
-                .Where(item => item.Length > 0)
-                .ToArray()
-            : Array.Empty<string>();
 }

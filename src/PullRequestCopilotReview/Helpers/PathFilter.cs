@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 using PullRequestCopilotReview.Interfaces;
 using PullRequestCopilotReview.Models;
 
-namespace PullRequestCopilotReview.Services;
+namespace PullRequestCopilotReview.Helpers;
 
 public sealed class PathFilter : IPathFilter
 {

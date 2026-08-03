@@ -15,6 +15,10 @@ public interface IConfigurationHelper
     string GitHubToken { get; }
     string CopilotToken { get; }
     string Repository { get; }
+    /// <summary>
+    /// The POST payload of the webhook event that triggered the workflow. GitHub rewrites this each time an action executes to isolate file content between actions.
+    /// https://docs.github.com/en/actions/reference/runners/github-hosted-runners#file-systems
+    /// </summary>
     string EventPath { get; }
     string Workspace { get; }
     string? StepSummaryPath { get; }

@@ -1,0 +1,170 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1240" viewBox="0 0 900 1240" role="img" aria-labelledby="title desc">
+  <title id="title">Pull Request Copilot Review Action workflow</title>
+  <desc id="desc">A top-to-bottom workflow showing pull request context collection, a read-only GitHub Copilot review with strict validation, and publication of the review to GitHub.</desc>
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#0b1220"/>
+      <stop offset=".52" stop-color="#111827"/>
+      <stop offset="1" stop-color="#0f172a"/>
+    </linearGradient>
+    <linearGradient id="collect" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#67e8f9"/>
+      <stop offset="1" stop-color="#0ea5e9"/>
+    </linearGradient>
+    <linearGradient id="review" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#c4b5fd"/>
+      <stop offset="1" stop-color="#8b5cf6"/>
+    </linearGradient>
+    <linearGradient id="publish" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#86efac"/>
+      <stop offset="1" stop-color="#22c55e"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="155%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#020617" flood-opacity=".38"/>
+    </filter>
+    <marker id="cyan-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+      <path d="M1 1 6 3.5 1 6Z" fill="#38bdf8"/>
+    </marker>
+    <marker id="violet-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+      <path d="M1 1 6 3.5 1 6Z" fill="#a78bfa"/>
+    </marker>
+    <marker id="green-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+      <path d="M1 1 6 3.5 1 6Z" fill="#4ade80"/>
+    </marker>
+    <style>
+      .grid { stroke: #94a3b8; stroke-opacity: .07; stroke-width: 1 }
+      .eyebrow { fill: #7dd3fc; font: 700 15px Arial, sans-serif; letter-spacing: .8px }
+      .title { fill: #f8fafc; font: 700 34px Arial, sans-serif }
+      .subtitle { fill: #cbd5e1; font: 400 17px Arial, sans-serif }
+      .lane { fill: #0f172a; fill-opacity: .76; stroke: #94a3b8; stroke-opacity: .3; stroke-width: 1.4 }
+      .section { fill: #f8fafc; font: 700 22px Arial, sans-serif }
+      .note { fill: #cbd5e1; font: 400 15px Arial, sans-serif }
+      .card { fill: #1e293b; fill-opacity: .96; stroke-width: 1.4 }
+      .card-title { fill: #f8fafc; font: 700 17px Arial, sans-serif }
+      .card-text { fill: #cbd5e1; font: 400 14px Arial, sans-serif }
+      .small { fill: #94a3b8; font: 400 12px Arial, sans-serif }
+      .pill { fill: #0f172a; fill-opacity: .9; stroke: #94a3b8; stroke-opacity: .34 }
+      .pill-text { fill: #e2e8f0; font: 700 12px Arial, sans-serif; text-anchor: middle; dominant-baseline: middle }
+      .arrow { fill: none; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round }
+      .collect-stroke { stroke: #38bdf8 }
+      .review-stroke { stroke: #a78bfa }
+      .publish-stroke { stroke: #4ade80 }
+    </style>
+  </defs>
+
+  <rect width="900" height="1240" fill="url(#background)"/>
+  <g opacity=".9">
+    <path class="grid" d="M0 100H900M0 200H900M0 300H900M0 400H900M0 500H900M0 600H900M0 700H900M0 800H900M0 900H900M0 1000H900M0 1100H900M0 1200H900"/>
+    <path class="grid" d="M100 0V1240M200 0V1240M300 0V1240M400 0V1240M500 0V1240M600 0V1240M700 0V1240M800 0V1240"/>
+  </g>
+  <circle cx="150" cy="320" r="220" fill="#0ea5e9" opacity=".06"/>
+  <circle cx="735" cy="725" r="260" fill="#8b5cf6" opacity=".06"/>
+  <circle cx="210" cy="1055" r="190" fill="#22c55e" opacity=".05"/>
+
+  <text x="60" y="55" class="eyebrow">READ-ONLY AI REVIEW PIPELINE</text>
+  <text x="60" y="99" class="title">Pull request changes to actionable review</text>
+  <text x="60" y="132" class="subtitle">Focused context, constrained Copilot analysis, and diff-safe GitHub feedback.</text>
+
+  <g filter="url(#shadow)">
+    <rect x="45" y="165" width="810" height="320" rx="18" class="lane"/>
+    <rect x="45" y="515" width="810" height="400" rx="18" class="lane"/>
+    <rect x="45" y="945" width="810" height="230" rx="18" class="lane"/>
+  </g>
+
+  <!-- 1. Collect context -->
+  <circle cx="76" cy="199" r="9" fill="url(#collect)"/>
+  <text x="96" y="207" class="section">1. Collect focused review context</text>
+  <text x="70" y="235" class="note">Read the pull request event, fetch its patches, and add optional requirements context.</text>
+  <g filter="url(#shadow)">
+    <rect x="70" y="264" width="220" height="82" rx="12" class="card collect-stroke"/>
+    <text x="91" y="294" class="card-title">PR event + inputs</text>
+    <text x="91" y="319" class="card-text">Refs, limits, path filters</text>
+
+    <rect x="340" y="264" width="220" height="82" rx="12" class="card collect-stroke"/>
+    <text x="361" y="294" class="card-title">GitHub changed files</text>
+    <text x="361" y="319" class="card-text">Patches and diff hunks</text>
+
+    <rect x="610" y="264" width="220" height="82" rx="12" class="card collect-stroke"/>
+    <text x="631" y="294" class="card-title">Optional: Jira Ticket</text>
+    <text x="631" y="319" class="card-text">Key from branch, title, or body</text>
+  </g>
+  <path d="M290 305H340" class="arrow collect-stroke" marker-end="url(#cyan-arrow)"/>
+  <path d="M560 305H610" class="arrow collect-stroke" marker-end="url(#cyan-arrow)"/>
+  <g filter="url(#shadow)">
+    <rect x="610" y="375" width="220" height="82" rx="12" class="card collect-stroke"/>
+    <text x="631" y="405" class="card-title">Selected review set</text>
+    <text x="631" y="430" class="card-text">Excluded paths removed</text>
+  </g>
+  <path d="M720 346V375" class="arrow collect-stroke" marker-end="url(#cyan-arrow)"/>
+
+  <path d="M720 457V500H450V515" class="arrow collect-stroke" marker-end="url(#cyan-arrow)"/>
+
+  <!-- 2. Review and validate -->
+  <circle cx="76" cy="549" r="9" fill="url(#review)"/>
+  <text x="96" y="557" class="section">2. Review with a constrained Copilot session</text>
+  <text x="70" y="585" class="note">The model can inspect and research, but cannot edit the checkout or run project commands.</text>
+  <g filter="url(#shadow)">
+    <rect x="70" y="615" width="340" height="88" rx="12" class="card review-stroke"/>
+    <text x="93" y="646" class="card-title">Build the review prompt</text>
+    <text x="93" y="673" class="card-text">PR diffs + Jira + JSON contract</text>
+
+    <rect x="490" y="615" width="340" height="88" rx="12" class="card review-stroke"/>
+    <text x="513" y="646" class="card-title">Start isolated SDK session</text>
+    <text x="513" y="673" class="card-text">Read-only permissions and tools</text>
+
+    <rect x="490" y="755" width="340" height="88" rx="12" class="card review-stroke"/>
+    <text x="513" y="786" class="card-title">Inspect and review</text>
+    <text x="513" y="813" class="card-text">Security, quality, design, tests</text>
+
+    <rect x="70" y="755" width="340" height="88" rx="12" class="card review-stroke"/>
+    <text x="93" y="786" class="card-title">Validate every finding</text>
+    <text x="93" y="813" class="card-text">JSON schema + right-side diff line</text>
+  </g>
+  <path d="M410 659H490" class="arrow review-stroke" marker-end="url(#violet-arrow)"/>
+  <path d="M660 703V755" class="arrow review-stroke" marker-end="url(#violet-arrow)"/>
+  <path d="M490 799H410" class="arrow review-stroke" marker-end="url(#violet-arrow)"/>
+  <path d="M240 755C240 725 240 725 240 703" class="arrow review-stroke" marker-end="url(#violet-arrow)"/>
+  <text x="252" y="734" class="small">invalid - correction prompt (3 tries)</text>
+  <rect x="455" y="717" width="78" height="25" rx="12.5" class="pill"/>
+  <text x="494" y="730" class="pill-text">view</text>
+  <rect x="543" y="717" width="78" height="25" rx="12.5" class="pill"/>
+  <text x="582" y="730" class="pill-text">grep</text>
+  <rect x="631" y="717" width="78" height="25" rx="12.5" class="pill"/>
+  <text x="670" y="730" class="pill-text">glob</text>
+  <rect x="719" y="717" width="99" height="25" rx="12.5" class="pill"/>
+  <text x="768.5" y="730" class="pill-text">web_fetch</text>
+  <rect x="300" y="866" width="300" height="28" rx="14" class="pill"/>
+  <text x="450" y="880" class="pill-text">VALIDATED SUMMARY + DIFF-SAFE FINDINGS</text>
+
+  <path d="M450 915V945" class="arrow review-stroke" marker-end="url(#violet-arrow)"/>
+
+  <!-- 3. Publish -->
+  <circle cx="76" cy="979" r="9" fill="url(#publish)"/>
+  <text x="96" y="987" class="section">3. Publish for human review</text>
+  <text x="70" y="1015" class="note">Write the run summary, publish precise inline feedback, and retain a PR-level overview.</text>
+  <g filter="url(#shadow)">
+    <rect x="70" y="1042" width="220" height="78" rx="12" class="card publish-stroke"/>
+    <text x="91" y="1072" class="card-title">Step summary</text>
+    <text x="91" y="1097" class="card-text">Run outcome + findings</text>
+
+    <rect x="340" y="1042" width="220" height="78" rx="12" class="card publish-stroke"/>
+    <text x="361" y="1072" class="card-title">Inline comments</text>
+    <text x="361" y="1097" class="card-text">Exact changed-file lines</text>
+
+    <rect x="610" y="1042" width="220" height="78" rx="12" class="card publish-stroke"/>
+    <text x="631" y="1072" class="card-title">PR summary</text>
+    <text x="631" y="1097" class="card-text">Overview + fallback findings</text>
+  </g>
+  <path d="M290 1081H340" class="arrow publish-stroke" marker-end="url(#green-arrow)"/>
+  <path d="M560 1081H610" class="arrow publish-stroke" marker-end="url(#green-arrow)"/>
+  <rect x="215" y="1135" width="470" height="25" rx="12.5" class="pill"/>
+  <text x="450" y="1148" class="pill-text">OPTIONAL FAIL_ON_FINDINGS SETS THE FINAL ACTION STATUS</text>
+
+  <rect x="70" y="1195" width="760" height="26" rx="13" fill="#0f172a" fill-opacity=".9" stroke="#94a3b8" stroke-opacity=".28"/>
+  <circle cx="98" cy="1208" r="4" fill="#38bdf8"/>
+  <text x="109" y="1213" class="small">GitHub: context + publishing</text>
+  <circle cx="346" cy="1208" r="4" fill="#a78bfa"/>
+  <text x="357" y="1213" class="small">Copilot: isolated review</text>
+  <circle cx="575" cy="1208" r="4" fill="#4ade80"/>
+  <text x="586" y="1213" class="small">Jira: optional context only</text>
+</svg>
