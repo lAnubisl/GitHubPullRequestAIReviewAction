@@ -34,8 +34,7 @@ public sealed class ReviewPublisher : IReviewPublisher
             var result = await _commandRunner.RunAsync(
                 new CommandSpec(
                     "gh",
-                    new[]
-                    {
+                    [
                         "api",
                         $"repos/{context.Repository}/pulls/{context.PullRequestNumber}/comments",
                         "--method",
@@ -50,7 +49,7 @@ public sealed class ReviewPublisher : IReviewPublisher
                         $"line={finding.Line}",
                         "-f",
                         "side=RIGHT"
-                    },
+                    ],
                     GitHubEnvironment(),
                     WorkingDirectory: _configuration.Workspace),
                 cancellationToken);
@@ -69,15 +68,14 @@ public sealed class ReviewPublisher : IReviewPublisher
         var summaryResult = await _commandRunner.RunAsync(
             new CommandSpec(
                 "gh",
-                new[]
-                {
+                [
                     "api",
                     $"repos/{context.Repository}/issues/{context.PullRequestNumber}/comments",
                     "--method",
                     "POST",
                     "-f",
                     $"body={body}"
-                },
+                ],
                 GitHubEnvironment(),
                 WorkingDirectory: _configuration.Workspace),
             cancellationToken);

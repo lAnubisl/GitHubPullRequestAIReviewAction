@@ -1,4 +1,5 @@
 using PullRequestCopilotReview.Interfaces;
+using System.Text.RegularExpressions;
 
 namespace PullRequestCopilotReview.Services;
 
@@ -33,6 +34,10 @@ public sealed class ConfigurationHelper : IConfigurationHelper
     public string? CopilotModel { get; }
     public string? CopilotExtraInstructions { get; }
     public bool FailOnFindings { get; }
+    public string? JiraUrl { get; }
+    public string? JiraProjectKey { get; }
+    public string? JiraAccessToken { get; }
+    public bool JiraEnabled => JiraUrl is not null;
     public string GitHubToken { get; }
     public string CopilotToken { get; }
     public string Repository { get; }
@@ -143,6 +148,45 @@ public sealed class ConfigurationHelper : IConfigurationHelper
         }
 
         return token;
+    }
+
+    private (string? Url, string? ProjectKey, string? AccessToken) ParseJiraConfiguration()
+    {
+        var url = EmptyToNull(GetActionInput("jira_url")?.Trim() ?? string.Empty);
+        var projectKey = EmptyToNull(GetActionInput("jira_project_key")?.Trim() ?? string.Empty)?.ToUpperInvariant();
+        var accessToken = EmptyToNull(GetEnvironmentVariable("JIRA_ACCESS_TOKEN"));
+        var configuredCount = new[] { url, projectKey, accessToken }.Count(value => value is not null);
+
+        if (configuredCount == 0)
+        {
+            return (null, null, null);
+        }
+
+        if (configuredCount != 3)
+        {
+            throw new ControlledFailureException(
+                ExitCodes.ConfigurationFailure,
+                "jira_url, jira_project_key, and JIRA_ACCESS_TOKEN must either all be set or all be omitted.");
+        }
+
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var parsedUrl)
+            || (parsedUrl.Scheme != Uri.UriSchemeHttp && parsedUrl.Scheme != Uri.UriSchemeHttps)
+            || !string.IsNullOrEmpty(parsedUrl.Query)
+            || !string.IsNullOrEmpty(parsedUrl.Fragment))
+        {
+            throw new ControlledFailureException(
+                ExitCodes.ConfigurationFailure,
+                "jira_url must be an absolute HTTP or HTTPS URL without a query string or fragment.");
+        }
+
+        if (!Regex.IsMatch(projectKey!, "^[A-Z][A-Z0-9_]*$", RegexOptions.CultureInvariant))
+        {
+            throw new ControlledFailureException(
+                ExitCodes.ConfigurationFailure,
+                "jira_project_key must start with a letter and contain only letters, numbers, or underscores.");
+        }
+
+        return (url!.TrimEnd('/'), projectKey, accessToken);
     }
 
     private int ParseIntActionInput(string name, int defaultValue, int min, int max)

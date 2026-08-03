@@ -64,13 +64,13 @@ public sealed class CommandRunnerTests
         {
             return new CommandSpec(
                 "cmd.exe",
-                new[] { "/d", "/s", "/c", "echo standard output & echo standard error 1>&2" },
+                ["/d", "/s", "/c", "echo standard output & echo standard error 1>&2"],
                 new Dictionary<string, string>());
         }
 
         return new CommandSpec(
             "/bin/sh",
-            new[] { "-c", "echo 'standard output'; echo 'standard error' >&2" },
+            ["-c", "echo 'standard output'; echo 'standard error' >&2"],
             new Dictionary<string, string>());
     }
 
@@ -80,13 +80,13 @@ public sealed class CommandRunnerTests
         {
             return new CommandSpec(
                 "cmd.exe",
-                new[] { "/d", "/s", "/c", "echo ok", "--prompt", prompt },
+                ["/d", "/s", "/c", "echo ok", "--prompt", prompt],
                 new Dictionary<string, string>());
         }
 
         return new CommandSpec(
             "/bin/sh",
-            new[] { "-c", "echo ok", "--prompt", prompt },
+            ["-c", "echo ok", "--prompt", prompt],
             new Dictionary<string, string>());
     }
 }

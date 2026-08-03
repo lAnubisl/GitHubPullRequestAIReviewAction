@@ -6,4 +6,8 @@ public sealed record PullRequestContext(
     string BaseRef,
     string BaseSha,
     string HeadRef,
-    string HeadSha);
+    string HeadSha,
+    string Title = "",
+    string Body = "",
+    string EventAction = "",
+    string TriggeringLabel = "");

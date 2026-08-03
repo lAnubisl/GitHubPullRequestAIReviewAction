@@ -8,6 +8,10 @@ public interface IConfigurationHelper
     string? CopilotModel { get; }
     string? CopilotExtraInstructions { get; }
     bool FailOnFindings { get; }
+    string? JiraUrl => null;
+    string? JiraProjectKey => null;
+    string? JiraAccessToken => null;
+    bool JiraEnabled => false;
     string GitHubToken { get; }
     string CopilotToken { get; }
     string Repository { get; }

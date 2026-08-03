@@ -30,26 +30,18 @@ inputs:
     description: Exit non-zero when findings matching min_severity are returned.
     required: false
     default: "false"
+  jira_url:
+    description: Optional base URL of a Jira Server or Data Center instance.
+    required: false
+    default: ""
+  jira_project_key:
+    description: Optional Jira project key used to detect issue keys in pull request metadata.
+    required: false
+    default: ""
 
 runs:
   using: composite
   steps:
-    - name: Mask review tokens
-      shell: bash
-      env:
-        GH_TOKEN: ${{ env.GH_TOKEN }}
-        COPILOT_GITHUB_TOKEN: ${{ env.COPILOT_GITHUB_TOKEN }}
-        COPILOT_CLI_TOKEN: ${{ env.COPILOT_CLI_TOKEN }}
-      run: |
-        if [ -n "${GH_TOKEN:-}" ]; then
-          echo "::add-mask::$GH_TOKEN"
-        fi
-        if [ -n "${COPILOT_GITHUB_TOKEN:-}" ]; then
-          echo "::add-mask::$COPILOT_GITHUB_TOKEN"
-        fi
-        if [ -n "${COPILOT_CLI_TOKEN:-}" ]; then
-          echo "::add-mask::$COPILOT_CLI_TOKEN"
-        fi
 
     - name: Set up .NET
       uses: actions/setup-dotnet@v4
@@ -65,9 +57,11 @@ runs:
         INPUT_COPILOT_MODEL: ${{ inputs.copilot_model }}
         INPUT_COPILOT_EXTRA_INSTRUCTIONS: ${{ inputs.copilot_extra_instructions }}
         INPUT_FAIL_ON_FINDINGS: ${{ inputs.fail_on_findings }}
+        INPUT_JIRA_URL: ${{ inputs.jira_url }}
+        INPUT_JIRA_PROJECT_KEY: ${{ inputs.jira_project_key }}
         GH_TOKEN: ${{ env.GH_TOKEN }}
         COPILOT_GITHUB_TOKEN: ${{ env.COPILOT_GITHUB_TOKEN }}
-        COPILOT_CLI_TOKEN: ${{ env.COPILOT_CLI_TOKEN }}
+        JIRA_ACCESS_TOKEN: ${{ env.JIRA_ACCESS_TOKEN }}
       run: |
         dotnet run \
           --project "$GITHUB_ACTION_PATH/src/PullRequestCopilotReview/PullRequestCopilotReview.csproj" \
