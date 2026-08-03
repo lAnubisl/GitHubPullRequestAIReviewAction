@@ -14,7 +14,7 @@ public sealed class CopilotSdkRunnerTests
     public async Task Builds_an_empty_mode_streaming_sdk_session_with_persistence_disabled()
     {
         var sdkClient = new GitHubCopilotSdkClient();
-        var options = new CopilotSdkSessionOptions("token", Path.GetFullPath("workspace"), "gpt-test", ["view"]);
+        var options = new CopilotSdkSessionOptions("token", Path.GetFullPath("workspace"), "gpt-test");
         var clientOptions = sdkClient.BuildClientOptions(options);
         var session = sdkClient.BuildSessionConfig(options);
         Assert.Equal(CopilotClientMode.Empty, clientOptions.Mode);

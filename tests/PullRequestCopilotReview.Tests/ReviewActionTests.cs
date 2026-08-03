@@ -206,7 +206,6 @@ public sealed class ReviewActionTests
 
         Assert.Equal("gpt-test", options.Model);
         Assert.Equal(configuration.Workspace, options.WorkingDirectory);
-        Assert.Equal(["view", "grep", "glob", "web_fetch"], options.AvailableTools);
     }
 
     [Fact]

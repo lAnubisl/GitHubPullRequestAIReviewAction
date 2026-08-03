@@ -6,7 +6,6 @@ namespace PullRequestCopilotReview.Services;
 
 public sealed class CopilotSdkRunner : ICopilotRunner
 {
-    private static readonly string[] ReviewOnlyTools = ["view", "grep", "glob", "web_fetch"];
     private readonly ICopilotSdkClient _sdkClient;
     private readonly IConfigurationHelper _configuration;
     private readonly ICopilotSessionEventLogger _eventLogger;
@@ -90,6 +89,5 @@ public sealed class CopilotSdkRunner : ICopilotRunner
         => new(
             _configuration.CopilotToken,
             _configuration.Workspace,
-            _configuration.CopilotModel,
-            ReviewOnlyTools);
+            _configuration.CopilotModel);
 }
