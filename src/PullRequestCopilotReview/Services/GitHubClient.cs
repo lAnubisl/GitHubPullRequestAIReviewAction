@@ -84,25 +84,14 @@ public sealed class GitHubClient : IGitHubClient
             throw new ControlledFailureException(ExitCodes.GitHubFailure, $"Failed to fetch changed files: {result.StandardError.Trim()}");
         }
 
-        var dto = PullRequestFileDto.ParseFiles(result.StandardOutput);
-        _logger.Info($"Received {dto.Count} changed pull request file(s):");
-        foreach (var file in dto)
+        var files = PullRequestFile.ParseFiles(result.StandardOutput);
+        _logger.Info($"Received {files.Count} changed pull request file(s):");
+        foreach (var file in files)
         {
-            _logger.Info($"- {file.FileName ?? string.Empty}: {file.Additions + file.Deletions} change(s)");
+            _logger.Info($"- {file.FileName}: {file.Additions + file.Deletions} change(s)");
         }
 
-        return dto.Select(file =>
-        {
-            var patch = Truncate(file.Patch, 120_000);
-            var hunks = DiffHunk.Parse(patch);
-            return new PullRequestFile(
-                file.FileName ?? string.Empty,
-                file.Status ?? "modified",
-                file.Additions,
-                file.Deletions,
-                patch,
-                hunks);
-        }).ToArray();
+        return files;
     }
 
     private Task<CommandResult> PublishFindingAsync(PullRequestContext pullRequestContext, ReviewFinding finding, CancellationToken cancellationToken = default)
@@ -187,14 +176,4 @@ public sealed class GitHubClient : IGitHubClient
                 WorkingDirectory: _configuration.Workspace,
                 StandardOutputLogging: standardOutputLogging),
             cancellationToken);
-
-    private static string? Truncate(string? value, int maxCharacters)
-    {
-        if (string.IsNullOrEmpty(value) || value.Length <= maxCharacters)
-        {
-            return value;
-        }
-
-        return value[..maxCharacters] + "\n[diff truncated]";
-    }
 }
