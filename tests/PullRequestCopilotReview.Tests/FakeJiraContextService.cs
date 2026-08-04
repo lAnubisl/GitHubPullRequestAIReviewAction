@@ -3,15 +3,15 @@ using PullRequestCopilotReview.Models;
 
 namespace PullRequestCopilotReview.Tests;
 
-internal sealed class FakeJiraContextService(JiraIssueContext? issue = null) : IJiraContextService
+internal sealed class FakeJiraContextService(JiraIssueContext? issue = null) : IContextReader<string?, JiraIssueContext?>
 {
     public int Calls { get; private set; }
+    public string? IssueKey { get; private set; }
 
-    public Task<JiraIssueContext?> GetAsync(
-        PullRequestContext context,
-        CancellationToken cancellationToken = default)
+    public Task<JiraIssueContext?> ReadAsync(string? issueKey = default)
     {
         Calls++;
+        IssueKey = issueKey;
         return Task.FromResult(issue);
     }
 }

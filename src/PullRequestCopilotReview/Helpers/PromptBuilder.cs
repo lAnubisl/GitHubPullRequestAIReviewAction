@@ -2,7 +2,7 @@ using System.Text;
 using PullRequestCopilotReview.Interfaces;
 using PullRequestCopilotReview.Models;
 
-namespace PullRequestCopilotReview.Services;
+namespace PullRequestCopilotReview.Helpers;
 
 public sealed class PromptBuilder : IPromptBuilder
 {

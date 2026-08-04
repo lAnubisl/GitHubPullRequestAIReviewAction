@@ -42,26 +42,6 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Mask review tokens
-      shell: bash
-      env:
-        GH_CLI_TOKEN: ${{ env.GH_CLI_TOKEN }}
-        COPILOT_GITHUB_TOKEN: ${{ env.COPILOT_GITHUB_TOKEN }}
-        COPILOT_CLI_TOKEN: ${{ env.COPILOT_CLI_TOKEN }}
-        JIRA_ACCESS_TOKEN: ${{ env.JIRA_ACCESS_TOKEN }}
-      run: |
-        if [ -n "${GH_CLI_TOKEN:-}" ]; then
-          echo "::add-mask::$GH_CLI_TOKEN"
-        fi
-        if [ -n "${COPILOT_GITHUB_TOKEN:-}" ]; then
-          echo "::add-mask::$COPILOT_GITHUB_TOKEN"
-        fi
-        if [ -n "${COPILOT_CLI_TOKEN:-}" ]; then
-          echo "::add-mask::$COPILOT_CLI_TOKEN"
-        fi
-        if [ -n "${JIRA_ACCESS_TOKEN:-}" ]; then
-          echo "::add-mask::$JIRA_ACCESS_TOKEN"
-        fi
 
     - name: Set up .NET
       uses: actions/setup-dotnet@v4
@@ -79,8 +59,11 @@ runs:
         INPUT_FAIL_ON_FINDINGS: ${{ inputs.fail_on_findings }}
         INPUT_JIRA_URL: ${{ inputs.jira_url }}
         INPUT_JIRA_PROJECT_KEY: ${{ inputs.jira_project_key }}
-        GH_CLI_TOKEN: ${{ env.GH_CLI_TOKEN }}
+        GH_TOKEN: ${{ env.GH_TOKEN }}
         COPILOT_GITHUB_TOKEN: ${{ env.COPILOT_GITHUB_TOKEN }}
-        COPILOT_CLI_TOKEN: ${{ env.COPILOT_CLI_TOKEN }}
         JIRA_ACCESS_TOKEN: ${{ env.JIRA_ACCESS_TOKEN }}
-      run: dotnet run --project "$GITHUB_ACTION_PATH/src/PullRequestCopilotReview/PullRequestCopilotReview.csproj" --configuration Release --no-launch-profile
+      run: |
+        dotnet run \
+          --project "$GITHUB_ACTION_PATH/src/PullRequestCopilotReview/PullRequestCopilotReview.csproj" \
+          --configuration Release \
+          --no-launch-profile

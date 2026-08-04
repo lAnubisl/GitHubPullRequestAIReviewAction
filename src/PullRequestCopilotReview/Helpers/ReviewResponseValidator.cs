@@ -4,7 +4,7 @@ using Json.Schema;
 using PullRequestCopilotReview.Interfaces;
 using PullRequestCopilotReview.Models;
 
-namespace PullRequestCopilotReview.Services;
+namespace PullRequestCopilotReview.Helpers;
 
 public sealed class ReviewResponseValidator : IReviewResponseValidator
 {

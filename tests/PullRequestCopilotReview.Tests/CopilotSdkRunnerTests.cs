@@ -1,4 +1,5 @@
 using GitHub.Copilot;
+using PullRequestCopilotReview.Helpers;
 using PullRequestCopilotReview.Interfaces;
 using PullRequestCopilotReview.Models;
 using PullRequestCopilotReview.Services;
@@ -7,13 +8,13 @@ namespace PullRequestCopilotReview.Tests;
 
 public sealed class CopilotSdkRunnerTests
 {
-    private static readonly PullRequestFile[] Files = [new("src/App.cs", "modified", 1, 0, "@@ -41 +42 @@\n+code", new DiffParser().Parse("@@ -41 +42 @@\n+code"))];
+    private static readonly PullRequestFile[] Files = [new("src/App.cs", "modified", 1, 0, "@@ -41 +42 @@\n+code", DiffHunk.Parse("@@ -41 +42 @@\n+code"))];
 
     [Fact]
     public async Task Builds_an_empty_mode_streaming_sdk_session_with_persistence_disabled()
     {
         var sdkClient = new GitHubCopilotSdkClient();
-        var options = new CopilotSdkSessionOptions("token", Path.GetFullPath("workspace"), "gpt-test", ["view"]);
+        var options = new CopilotSdkSessionOptions("token", Path.GetFullPath("workspace"), "gpt-test");
         var clientOptions = sdkClient.BuildClientOptions(options);
         var session = sdkClient.BuildSessionConfig(options);
         Assert.Equal(CopilotClientMode.Empty, clientOptions.Mode);

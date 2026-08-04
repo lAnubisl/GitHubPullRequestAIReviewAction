@@ -1,4 +1,5 @@
 using PullRequestCopilotReview;
+using PullRequestCopilotReview.Helpers;
 using PullRequestCopilotReview.Interfaces;
 using PullRequestCopilotReview.Models;
 using PullRequestCopilotReview.Services;
@@ -10,9 +11,8 @@ public sealed class ReviewActionTests
     private static readonly object EnvironmentLock = new();
     private static readonly string[] ConfigurationVariableNames =
     [
-        "GH_CLI_TOKEN",
+        "GH_TOKEN",
         "COPILOT_GITHUB_TOKEN",
-        "COPILOT_CLI_TOKEN",
         "INPUT_MAX_FINDINGS",
         "INPUT_MIN_SEVERITY",
         "INPUT_EXCLUDE_PATHS",
@@ -29,7 +29,7 @@ public sealed class ReviewActionTests
     ];
 
     [Theory]
-    [InlineData("GH_CLI_TOKEN")]
+    [InlineData("GH_TOKEN")]
     [InlineData("COPILOT_GITHUB_TOKEN")]
     [InlineData("GITHUB_REPOSITORY")]
     [InlineData("GITHUB_EVENT_PATH")]
@@ -70,18 +70,6 @@ public sealed class ReviewActionTests
 
         Assert.Equal(ExitCodes.ConfigurationFailure, exception.ExitCode);
         Assert.Contains("owner/repository", exception.Message);
-    }
-
-    [Fact]
-    public void Accepts_the_legacy_copilot_cli_token_alias()
-    {
-        var values = ValidConfigurationValues();
-        values.Remove("COPILOT_GITHUB_TOKEN");
-        values["COPILOT_CLI_TOKEN"] = "legacy-token";
-
-        var configuration = CreateConfiguration(values);
-
-        Assert.Equal("legacy-token", configuration.CopilotToken);
     }
 
     [Fact]
@@ -147,7 +135,7 @@ public sealed class ReviewActionTests
     }
 
     [Fact]
-    public void Infers_pull_request_context_from_event_path()
+    public async Task Infers_pull_request_context_from_event_path()
     {
         using var temp = new TempWorkspace();
         var eventPath = temp.WriteEvent("""
@@ -165,8 +153,11 @@ public sealed class ReviewActionTests
             """);
 
         var configuration = TestConfiguration(eventPath: eventPath);
-        var context = new GitHubContextReader(configuration).Read();
+        var reader = new GitHubContextReader(configuration, new FakeTextLogger());
+        var context = await reader.ReadAsync();
+        var cachedContext = await reader.ReadAsync();
 
+        Assert.Same(context, cachedContext);
         Assert.Equal("owner/repo", context.Repository);
         Assert.Equal(42, context.PullRequestNumber);
         Assert.Equal("main", context.BaseRef);
@@ -178,13 +169,14 @@ public sealed class ReviewActionTests
     }
 
     [Fact]
-    public void Fails_outside_pull_request_context()
+    public async Task Fails_outside_pull_request_context()
     {
         using var temp = new TempWorkspace();
         var eventPath = temp.WriteEvent("""{"ref":"refs/heads/main"}""");
         var configuration = TestConfiguration(eventPath: eventPath);
 
-        var ex = Assert.Throws<ControlledFailureException>(() => new GitHubContextReader(configuration).Read());
+        var ex = await Assert.ThrowsAsync<ControlledFailureException>(
+            () => new GitHubContextReader(configuration, new FakeTextLogger()).ReadAsync());
 
         Assert.Equal(ExitCodes.ConfigurationFailure, ex.ExitCode);
         Assert.Contains("pull request event", ex.Message);
@@ -195,7 +187,7 @@ public sealed class ReviewActionTests
     {
         var configuration = TestConfiguration(githubToken: "github-secret", copilotToken: "copilot-secret");
 
-        var githubEnv = PullRequestService(new FakeCommandRunner(), configuration).GitHubEnvironment();
+        var githubEnv = CreateGitHubClient(new FakeCommandRunner(), configuration).GitHubEnvironment();
         var copilotOptions = CopilotRunner(new FakeCopilotSdkClient(), configuration)
             .BuildSessionOptions();
 
@@ -214,7 +206,6 @@ public sealed class ReviewActionTests
 
         Assert.Equal("gpt-test", options.Model);
         Assert.Equal(configuration.Workspace, options.WorkingDirectory);
-        Assert.Equal(["view", "grep", "glob", "web_fetch"], options.AvailableTools);
     }
 
     [Fact]
@@ -288,7 +279,7 @@ public sealed class ReviewActionTests
         var longPatch = "@@ -1 +1 @@\n+" + new string('x', 130_000);
         var runner = new FakeCommandRunner(new CommandResult(0, $$"""[[{"filename":"src/Big.cs","status":"modified","additions":1,"deletions":0,"patch":{{JsonString(longPatch)}}}]]""", string.Empty));
         var configuration = TestConfiguration();
-        var service = PullRequestService(runner, configuration);
+        var service = CreateGitHubClient(runner, configuration);
 
         var files = await service.GetChangedFilesAsync(TestContext());
 
@@ -306,7 +297,7 @@ public sealed class ReviewActionTests
             $$"""[[{"filename":"src/App.cs","status":"modified","additions":2,"deletions":1,"patch":{{JsonString(patch)}}},{"filename":"README.md","status":"modified","additions":1,"deletions":0,"patch":"@@ -1 +1 @@\n+docs"}]]""",
             string.Empty));
         var logger = new FakeTextLogger();
-        var service = PullRequestService(runner, TestConfiguration(), logger);
+        var service = CreateGitHubClient(runner, TestConfiguration(), logger);
 
         await service.GetChangedFilesAsync(TestContext());
 
@@ -322,12 +313,8 @@ public sealed class ReviewActionTests
     {
         var runner = new FakeCommandRunner(new CommandResult(0, string.Empty, string.Empty));
         var logger = new FakeTextLogger();
-        var service = PullRequestService(runner, TestConfiguration(), logger);
-        var context = TestContext() with
-        {
-            EventAction = "labeled",
-            TriggeringLabel = "AI review/now"
-        };
+        var service = CreateGitHubClient(runner, TestConfiguration(), logger);
+        var context = TestContext(eventAction: "labeled", triggeringLabel: "AI review/now");
 
         await service.TryRemoveTriggeringLabelAsync(context);
 
@@ -346,12 +333,8 @@ public sealed class ReviewActionTests
     public async Task Does_not_remove_a_label_without_a_labeled_event(string eventAction, string triggeringLabel)
     {
         var runner = new FakeCommandRunner();
-        var service = PullRequestService(runner, TestConfiguration());
-        var context = TestContext() with
-        {
-            EventAction = eventAction,
-            TriggeringLabel = triggeringLabel
-        };
+        var service = CreateGitHubClient(runner, TestConfiguration());
+        var context = TestContext(eventAction, triggeringLabel);
 
         await service.TryRemoveTriggeringLabelAsync(context);
 
@@ -363,12 +346,8 @@ public sealed class ReviewActionTests
     {
         var runner = new FakeCommandRunner(new CommandResult(1, string.Empty, "gh: Forbidden (HTTP 403)"));
         var logger = new FakeTextLogger();
-        var service = PullRequestService(runner, TestConfiguration(), logger);
-        var context = TestContext() with
-        {
-            EventAction = "labeled",
-            TriggeringLabel = "ai_review"
-        };
+        var service = CreateGitHubClient(runner, TestConfiguration(), logger);
+        var context = TestContext(eventAction: "labeled", triggeringLabel: "ai_review");
 
         await service.TryRemoveTriggeringLabelAsync(context);
 
@@ -382,12 +361,8 @@ public sealed class ReviewActionTests
     {
         var runner = new FakeCommandRunner(new CommandResult(1, string.Empty, "gh: Label does not exist (HTTP 404)"));
         var logger = new FakeTextLogger();
-        var service = PullRequestService(runner, TestConfiguration(), logger);
-        var context = TestContext() with
-        {
-            EventAction = "labeled",
-            TriggeringLabel = "ai_review"
-        };
+        var service = CreateGitHubClient(runner, TestConfiguration(), logger);
+        var context = TestContext(eventAction: "labeled", triggeringLabel: "ai_review");
 
         await service.TryRemoveTriggeringLabelAsync(context);
 
@@ -448,11 +423,11 @@ public sealed class ReviewActionTests
     {
         var runner = new FakeCommandRunner(new CommandResult(0, "{}", string.Empty));
         var configuration = TestConfiguration();
-        var publisher = new ReviewPublisher(runner, configuration);
+        var publisher = CreateGitHubClient(runner, configuration);
         var review = new ReviewResult("Review done.", [new ReviewFinding("medium", "src/App.cs", 99, "Bug", "Fix it.", "high")]);
         var files = new[] { TestFile("src/App.cs", "@@ -1 +1,2 @@\n line\n+new line") };
 
-        var summary = await publisher.PublishAsync(TestContext(), files, review);
+        var summary = await publisher.PublishReviewAsync(TestContext(), files, review);
 
         Assert.Single(summary.FallbackFindings);
         Assert.Single(runner.Calls);
@@ -466,13 +441,13 @@ public sealed class ReviewActionTests
             new CommandResult(0, "{}", string.Empty),
             new CommandResult(0, "{}", string.Empty));
         var configuration = TestConfiguration();
-        var publisher = new ReviewPublisher(runner, configuration);
+        var publisher = CreateGitHubClient(runner, configuration);
         var review = new ReviewResult(
             "Review done.",
             [new ReviewFinding("medium", "src/App.cs", 2, "Bug", "Fix it.", "high")]);
         var files = new[] { TestFile("src/App.cs", "@@ -1 +1,2 @@\n line\n+new line") };
 
-        var summary = await publisher.PublishAsync(TestContext(), files, review);
+        var summary = await publisher.PublishReviewAsync(TestContext(), files, review);
 
         Assert.Equal(1, summary.InlineCommentsPublished);
         Assert.Empty(summary.FallbackFindings);
@@ -510,15 +485,15 @@ public sealed class ReviewActionTests
         var app = new PullRequestReviewApp(
             new TextLogger(),
             configuration,
-            new GitHubContextReader(configuration),
-            PullRequestService(runner, configuration),
+            new GitHubContextReader(configuration, new TextLogger()),
+            CreateGitHubClient(runner, configuration),
+            new JiraIssueKeyDetector(),
             new FakeJiraContextService(),
             new PromptBuilder(configuration),
             new FakeCopilotRunner(review),
             new StepSummaryWriter(configuration),
-            new ReviewPublisher(runner, configuration),
             new PathFilter(),
-            new GitHubSecretMasker());
+            new GitHubSecretMasker(configuration));
 
         var exitCode = await app.RunAsync();
 
@@ -566,13 +541,13 @@ public sealed class ReviewActionTests
         var app = new PullRequestReviewApp(
             new FakeTextLogger(),
             configuration,
-            new GitHubContextReader(configuration),
-            PullRequestService(commandRunner, configuration),
+            new GitHubContextReader(configuration, new FakeTextLogger()),
+            CreateGitHubClient(commandRunner, configuration),
+            new JiraIssueKeyDetector(),
             jiraService,
             new PromptBuilder(configuration),
             copilotRunner,
             new StepSummaryWriter(configuration),
-            new ReviewPublisher(commandRunner, configuration),
             new PathFilter(),
             secretMasker);
 
@@ -580,9 +555,10 @@ public sealed class ReviewActionTests
 
         Assert.Equal(ExitCodes.Success, exitCode);
         Assert.Equal(1, jiraService.Calls);
+        Assert.Equal("PAY-42", jiraService.IssueKey);
         Assert.Contains("Summary: Payment ticket", copilotRunner.Prompt);
         Assert.Contains("Ticket requirements", copilotRunner.Prompt);
-        Assert.Contains("jira-secret", secretMasker.Secrets);
+        Assert.True(secretMasker.WasCalled);
     }
 
     private static IConfigurationHelper TestConfiguration(
@@ -601,7 +577,7 @@ public sealed class ReviewActionTests
         string? jiraAccessToken = null)
         => CreateConfiguration(new Dictionary<string, string?>
         {
-            ["GH_CLI_TOKEN"] = githubToken,
+            ["GH_TOKEN"] = githubToken,
             ["COPILOT_GITHUB_TOKEN"] = copilotToken,
             ["INPUT_MAX_FINDINGS"] = maxFindings.ToString(),
             ["INPUT_MIN_SEVERITY"] = minSeverity,
@@ -620,7 +596,7 @@ public sealed class ReviewActionTests
     private static Dictionary<string, string?> ValidConfigurationValues()
         => new()
         {
-            ["GH_CLI_TOKEN"] = "gh-token",
+            ["GH_TOKEN"] = "gh-token",
             ["COPILOT_GITHUB_TOKEN"] = "copilot-token",
             ["GITHUB_REPOSITORY"] = "owner/repo",
             ["GITHUB_EVENT_PATH"] = typeof(ReviewActionTests).Assembly.Location,
@@ -660,17 +636,17 @@ public sealed class ReviewActionTests
         }
     }
 
-    private static PullRequestContext TestContext()
-        => new("owner/repo", 7, "main", "base-sha", "feature", "head-sha");
+    private static PullRequestContext TestContext(string eventAction = "", string triggeringLabel = "")
+        => new("owner/repo", 7, "main", "base-sha", "feature", "head-sha", EventAction: eventAction, TriggeringLabel: triggeringLabel);
 
     private static PullRequestFile TestFile(string fileName, string patch)
-        => new(fileName, "modified", 1, 0, patch, new DiffParser().Parse(patch));
+        => new(fileName, "modified", 1, 0, patch, DiffHunk.Parse(patch));
 
-    private static GitHubPullRequestService PullRequestService(
+    private static GitHubClient CreateGitHubClient(
         ICommandRunner runner,
         IConfigurationHelper configuration,
         ILogger? logger = null)
-        => new(runner, configuration, new DiffParser(), logger ?? new FakeTextLogger());
+        => new(runner, configuration, logger ?? new FakeTextLogger());
 
     private static CopilotSdkRunner CopilotRunner(ICopilotSdkClient client, IConfigurationHelper configuration)
         => new(client, configuration, new ReviewResponseValidator(), new CopilotSessionEventLogger(null));

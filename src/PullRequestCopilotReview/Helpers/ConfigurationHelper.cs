@@ -1,7 +1,7 @@
 using PullRequestCopilotReview.Interfaces;
 using System.Text.RegularExpressions;
 
-namespace PullRequestCopilotReview.Services;
+namespace PullRequestCopilotReview.Helpers;
 
 public sealed class ConfigurationHelper : IConfigurationHelper
 {
@@ -21,8 +21,8 @@ public sealed class ConfigurationHelper : IConfigurationHelper
         CopilotExtraInstructions = EmptyToNull(GetActionInput("copilot_extra_instructions"));
         FailOnFindings = ParseBoolActionInput("fail_on_findings", false);
         (JiraUrl, JiraProjectKey, JiraAccessToken) = ParseJiraConfiguration();
-        GitHubToken = RequiredEnvironmentVariable("GH_CLI_TOKEN");
-        CopilotToken = RequiredCopilotToken();
+        GitHubToken = RequiredEnvironmentVariable("GH_TOKEN");
+        CopilotToken = RequiredEnvironmentVariable("COPILOT_GITHUB_TOKEN");
         Repository = ParseRepository();
         EventPath = RequiredFileEnvironmentVariable("GITHUB_EVENT_PATH");
         Workspace = RequiredDirectoryEnvironmentVariable("GITHUB_WORKSPACE");
@@ -131,24 +131,6 @@ public sealed class ConfigurationHelper : IConfigurationHelper
         }
 
         return path;
-    }
-
-    private string RequiredCopilotToken()
-    {
-        var token = GetEnvironmentVariable("COPILOT_GITHUB_TOKEN");
-        if (string.IsNullOrWhiteSpace(token))
-        {
-            token = GetEnvironmentVariable("COPILOT_CLI_TOKEN");
-        }
-
-        if (string.IsNullOrWhiteSpace(token))
-        {
-            throw new ControlledFailureException(
-                ExitCodes.ConfigurationFailure,
-                "COPILOT_GITHUB_TOKEN is required (COPILOT_CLI_TOKEN is accepted as a legacy alias).");
-        }
-
-        return token;
     }
 
     private (string? Url, string? ProjectKey, string? AccessToken) ParseJiraConfiguration()

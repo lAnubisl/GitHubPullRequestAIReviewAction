@@ -48,7 +48,7 @@ public sealed class GitHubCopilotSdkClient : ICopilotSdkClient
             WorkingDirectory = options.WorkingDirectory,
             Streaming = true,
             IncludeSubAgentStreamingEvents = false,
-            AvailableTools = new ToolSet().AddBuiltIn(options.AvailableTools),
+            AvailableTools = new ToolSet().AddBuiltIn(["view", "grep", "glob", "web_fetch"]),
             EnableConfigDiscovery = false,
             EnableFileHooks = false,
             EnableHostGitOperations = false,
