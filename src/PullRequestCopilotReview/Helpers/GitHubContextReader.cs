@@ -24,7 +24,7 @@ public sealed class GitHubContextReader : IContextReader<PullRequestContext>
     {
         await using var stream = File.OpenRead(_configuration.EventPath);
         using var document = await JsonDocument.ParseAsync(stream);
-        PullRequestContext context = new(_configuration.Repository, document.RootElement);
+        var context = PullRequestContext.Parse(_configuration.Repository, document.RootElement);
         _logger.Info($"Reviewing {context.Repository} pull request #{context.PullRequestNumber}.");
         return context;
     }

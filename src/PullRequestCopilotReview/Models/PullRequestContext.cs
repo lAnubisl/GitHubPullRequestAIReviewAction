@@ -2,12 +2,20 @@ using System.Text.Json;
 
 namespace PullRequestCopilotReview.Models;
 
-public sealed class PullRequestContext
+public sealed record PullRequestContext(
+    string Repository,
+    int PullRequestNumber,
+    string BaseRef,
+    string BaseSha,
+    string HeadRef,
+    string HeadSha,
+    string Title = "",
+    string Body = "",
+    string EventAction = "",
+    string TriggeringLabel = "")
 {
-    public PullRequestContext(string repository, JsonElement githubEvent)
+    public static PullRequestContext Parse(string repository, JsonElement githubEvent)
     {
-        Repository = repository;
-
         // Read the internals of the GitHub pull_request event.
         // See https://docs.github.com/en/webhooks/webhook-events-and-payloads#pull_request
         if (!githubEvent.TryGetProperty("pull_request", out var pullRequest))
@@ -28,64 +36,23 @@ public sealed class PullRequestContext
 
         var baseElement = pullRequest.GetProperty("base");
         var headElement = pullRequest.GetProperty("head");
-
-        PullRequestNumber = pullRequestNumber;
-        BaseRef = GetString(baseElement, "ref");
-        BaseSha = GetString(baseElement, "sha");
-        HeadRef = GetString(headElement, "ref");
-        HeadSha = GetString(headElement, "sha");
-        Title = GetString(pullRequest, "title");
-        Body = GetString(pullRequest, "body");
-        EventAction = GetString(githubEvent, "action");
-        TriggeringLabel = githubEvent.TryGetProperty("label", out var label)
+        var triggeringLabel = githubEvent.TryGetProperty("label", out var label)
             && label.ValueKind == JsonValueKind.Object
             ? GetString(label, "name")
             : string.Empty;
+
+        return new PullRequestContext(
+            repository,
+            pullRequestNumber,
+            GetString(baseElement, "ref"),
+            GetString(baseElement, "sha"),
+            GetString(headElement, "ref"),
+            GetString(headElement, "sha"),
+            GetString(pullRequest, "title"),
+            GetString(pullRequest, "body"),
+            GetString(githubEvent, "action"),
+            triggeringLabel);
     }
-
-    public PullRequestContext(
-        string repository,
-        int pullRequestNumber,
-        string baseRef,
-        string baseSha,
-        string headRef,
-        string headSha,
-        string title = "",
-        string body = "",
-        string eventAction = "",
-        string triggeringLabel = "")
-    {
-        Repository = repository;
-        PullRequestNumber = pullRequestNumber;
-        BaseRef = baseRef;
-        BaseSha = baseSha;
-        HeadRef = headRef;
-        HeadSha = headSha;
-        Title = title;
-        Body = body;
-        EventAction = eventAction;
-        TriggeringLabel = triggeringLabel;
-    }
-
-    public string Repository { get; }
-
-    public int PullRequestNumber { get; }
-
-    public string BaseRef { get; }
-
-    public string BaseSha { get; }
-
-    public string HeadRef { get; }
-
-    public string HeadSha { get; }
-
-    public string Title { get; }
-
-    public string Body { get; }
-
-    public string EventAction { get; }
-
-    public string TriggeringLabel { get; }
 
     private static int GetInt(JsonElement element, string name)
     {

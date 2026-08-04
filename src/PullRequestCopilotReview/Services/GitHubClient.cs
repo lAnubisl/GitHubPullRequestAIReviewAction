@@ -1,4 +1,3 @@
-using System.Text.Json;
 using PullRequestCopilotReview.Formatters;
 using PullRequestCopilotReview.Interfaces;
 using PullRequestCopilotReview.Models;
@@ -85,7 +84,7 @@ public sealed class GitHubClient : IGitHubClient
             throw new ControlledFailureException(ExitCodes.GitHubFailure, $"Failed to fetch changed files: {result.StandardError.Trim()}");
         }
 
-        var dto = ParseFiles(result.StandardOutput);
+        var dto = PullRequestFileDto.ParseFiles(result.StandardOutput);
         _logger.Info($"Received {dto.Count} changed pull request file(s):");
         foreach (var file in dto)
         {
@@ -188,24 +187,6 @@ public sealed class GitHubClient : IGitHubClient
                 WorkingDirectory: _configuration.Workspace,
                 StandardOutputLogging: standardOutputLogging),
             cancellationToken);
-
-    private static IReadOnlyList<PullRequestFileDto> ParseFiles(string json)
-    {
-        using var document = JsonDocument.Parse(json);
-        var root = document.RootElement;
-        var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
-
-        if (root.ValueKind == JsonValueKind.Array
-            && root.GetArrayLength() > 0
-            && root[0].ValueKind == JsonValueKind.Array)
-        {
-            return root.EnumerateArray()
-                .SelectMany(page => page.Deserialize<PullRequestFileDto[]>(options) ?? Array.Empty<PullRequestFileDto>())
-                .ToArray();
-        }
-
-        return JsonSerializer.Deserialize<PullRequestFileDto[]>(json, options) ?? Array.Empty<PullRequestFileDto>();
-    }
 
     private static string? Truncate(string? value, int maxCharacters)
     {
