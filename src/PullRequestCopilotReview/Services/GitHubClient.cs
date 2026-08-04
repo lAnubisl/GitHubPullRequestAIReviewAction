@@ -107,16 +107,16 @@ public sealed class GitHubClient : IGitHubClient
             ],
             cancellationToken);
 
-    public async Task<ActionSummary> PublishReviewAsync(
+    private async Task<(int InlinePublished, IReadOnlyList<ReviewFinding> Fallback)> PublishFindingsAsync(
         PullRequestContext context,
         IReadOnlyList<PullRequestFile> files,
-        ReviewResult review,
-        CancellationToken cancellationToken = default)
+        IReadOnlyList<ReviewFinding> findings,
+        CancellationToken cancellationToken)
     {
         var fallback = new List<ReviewFinding>();
         var inlinePublished = 0;
 
-        foreach (var finding in review.Findings)
+        foreach (var finding in findings)
         {
             if (!files.Any(file => CanMapFindingToFile(finding, file)))
             {
@@ -134,6 +134,21 @@ public sealed class GitHubClient : IGitHubClient
                 fallback.Add(finding);
             }
         }
+
+        return (inlinePublished, fallback);
+    }
+
+    public async Task<ActionSummary> PublishReviewAsync(
+        PullRequestContext context,
+        IReadOnlyList<PullRequestFile> files,
+        ReviewResult review,
+        CancellationToken cancellationToken = default)
+    {
+        var (inlinePublished, fallback) = await PublishFindingsAsync(
+            context,
+            files,
+            review.Findings,
+            cancellationToken);
 
         var body = PullRequestCommentFormatter.Format(review, fallback);
         var summaryResult = await RunApiAsync(
