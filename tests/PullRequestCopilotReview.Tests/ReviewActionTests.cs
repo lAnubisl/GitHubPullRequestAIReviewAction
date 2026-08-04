@@ -637,7 +637,7 @@ public sealed class ReviewActionTests
     }
 
     private static PullRequestContext TestContext(string eventAction = "", string triggeringLabel = "")
-        => new("owner/repo", 7, "main", "base-sha", "feature", "head-sha", eventAction: eventAction, triggeringLabel: triggeringLabel);
+        => new("owner/repo", 7, "main", "base-sha", "feature", "head-sha", EventAction: eventAction, TriggeringLabel: triggeringLabel);
 
     private static PullRequestFile TestFile(string fileName, string patch)
         => new(fileName, "modified", 1, 0, patch, DiffHunk.Parse(patch));

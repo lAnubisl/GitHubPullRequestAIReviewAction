@@ -115,17 +115,9 @@ public sealed class GitHubClient : IGitHubClient
     {
         var fallback = new List<ReviewFinding>();
         var inlinePublished = 0;
-
-        foreach (var finding in findings)
+        foreach (ReviewFinding finding in findings)
         {
-            if (!files.Any(file => CanMapFindingToFile(finding, file)))
-            {
-                fallback.Add(finding);
-                continue;
-            }
-
-            var result = await PublishFindingAsync(context, finding, cancellationToken);
-            if (result.ExitCode == 0)
+            if (await PublishFindingAsync(context, finding, files, cancellationToken))
             {
                 inlinePublished++;
             }
@@ -136,6 +128,26 @@ public sealed class GitHubClient : IGitHubClient
         }
 
         return (inlinePublished, fallback);
+    }
+
+    private async Task<bool> PublishFindingAsync(
+        PullRequestContext context,
+        ReviewFinding reviewFinding,
+        IReadOnlyList<PullRequestFile> files,
+        CancellationToken cancellationToken)
+    {
+        if (!files.Any(file => CanMapFindingToFile(reviewFinding, file)))
+        {
+            return false;
+        }
+
+        var result = await PublishFindingAsync(context, reviewFinding, cancellationToken);
+        if (result.ExitCode != 0)
+        {
+            return false;
+        }
+
+        return true;
     }
 
     public async Task<ActionSummary> PublishReviewAsync(
